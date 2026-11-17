@@ -916,6 +916,83 @@ mod tests {
         std::fs::write(&path, "---\ntags: [仕事, shortcut]\nwindow: { x: 10, y: 20, width: 300, height: 400 }\n---\n未保存と混同しない本文\n![画像](assets/a.png)\ntags: [本文の行]").unwrap();
         path
     }
+    // Temporary vaults and registry are independent of the user's real notes.
+    #[test]
+    fn tag_lifecycle_preserves_other_tags_and_note_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("vault");
+        std::fs::create_dir_all(&base).unwrap();
+        let registry = dir.path().join("catalog.json");
+        for tag in ["旅行", "仕事", "未使用"] { create_at(&registry, &base, tag).unwrap(); }
+        let created = catalog_at(&registry, &base).unwrap();
+        assert_eq!(created.tags, vec!["仕事", "旅行", "未使用"]);
+        assert!(created.counts.is_empty());
+        let unused = delete_unused_at(&registry, &base, &["未使用".to_string()]).unwrap();
+        assert_eq!(unused.changed, 1);
+        assert!(unused.failed.is_empty());
+        assert!(!catalog_at(&registry, &base).unwrap().tags.contains(&"未使用".to_string()));
+
+        let dual = base.join("two-tags.md");
+        let single = base.join("one-tag.md");
+        let other = base.join("other.md");
+        let dual_content = "---\ntags: [旅行, 仕事, shortcut]\nwindow: { x: 10, y: 20, width: 300, height: 400 }\n---\n二つのタグがある本文\n![画像](assets/a.png)";
+        let single_content = "---\ntags: [旅行]\n---\n一つだけの本文";
+        let other_content = "---\ntags: [仕事]\n---\n別の付箋";
+        std::fs::write(&dual, dual_content).unwrap();
+        std::fs::write(&single, single_content).unwrap();
+        std::fs::write(&other, other_content).unwrap();
+        let before = catalog_at(&registry, &base).unwrap();
+        assert_eq!(before.counts["旅行"], 2);
+        assert_eq!(before.counts["仕事"], 2);
+        let result = change_at(&registry, &base, "旅行", None).unwrap();
+        assert_eq!(result.changed, 2);
+        assert!(result.failed.is_empty());
+        let dual_after = std::fs::read_to_string(&dual).unwrap();
+        assert_eq!(tags_in(&dual_after), vec!["仕事", "shortcut"]);
+        assert_eq!(logic::split_frontmatter(&dual_after).1, logic::split_frontmatter(dual_content).1);
+        assert!(dual_after.contains("window: { x: 10, y: 20, width: 300, height: 400 }"));
+        assert!(tags_in(&std::fs::read_to_string(&single).unwrap()).is_empty());
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), other_content);
+        let after = catalog_at(&registry, &base).unwrap();
+        assert!(!after.tags.contains(&"旅行".to_string()));
+        assert_eq!(after.counts["仕事"], 2);
+
+        let result = change_at(&registry, &base, "仕事", None).unwrap();
+        assert_eq!(result.changed, 2);
+        assert!(result.failed.is_empty());
+        let final_dual = std::fs::read_to_string(&dual).unwrap();
+        assert_eq!(tags_in(&final_dual), vec!["shortcut"]);
+        assert_eq!(logic::split_frontmatter(&final_dual).1, logic::split_frontmatter(dual_content).1);
+        assert!(tags_in(&std::fs::read_to_string(&other).unwrap()).is_empty());
+        assert!(catalog_at(&registry, &base).unwrap().tags.is_empty());
+    }
+
+    #[test]
+    fn deleting_shared_tag_updates_archived_and_qa_but_never_trash_or_other_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().join("vault");
+        let other_base = dir.path().join("other-vault");
+        let registry = dir.path().join("catalog.json");
+        let active = fixture(&base, "note.md");
+        let archived = fixture(&base, "tags/仕事/saved.md");
+        let qa = fixture(&base, "QA/question.md");
+        let trash = fixture(&base, "Trash/deleted.md");
+        let outside = fixture(&other_base, "other.md");
+        let original = std::fs::read_to_string(&active).unwrap();
+        let result = change_at(&registry, &base, "仕事", None).unwrap();
+        assert_eq!(result.changed, 3);
+        assert!(result.failed.is_empty());
+        for path in [active, archived, qa] {
+            let after = std::fs::read_to_string(path).unwrap();
+            assert_eq!(tags_in(&after), vec!["shortcut"]);
+            assert_eq!(logic::split_frontmatter(&after).1, logic::split_frontmatter(&original).1);
+        }
+        assert_eq!(std::fs::read_to_string(trash).unwrap(), original);
+        assert_eq!(std::fs::read_to_string(outside).unwrap(), original);
+        assert!(!catalog_at(&registry, &base).unwrap().tags.contains(&"仕事".to_string()));
+        assert!(catalog_at(&registry, &other_base).unwrap().tags.contains(&"仕事".to_string()));
+    }
+
     #[test]
     fn renamed_archive_folder_keeps_notes_assets_and_other_user_tags() {
         let dir = tempfile::tempdir().unwrap();
