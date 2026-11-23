@@ -18,7 +18,7 @@ const USAGE_STATES = {
   empty: { label: '機能名の記録なし（実利用は不明）', description: '今週の通信は届きましたが機能名はありません。閲覧のみ・未使用・記録漏れを区別できません。', color: 'text-amber-300' },
   stale: { label: '今週分はまだ届いていない', description: '以前の情報はありますが、今週の使い方はまだ分かりません。', color: 'text-sky-300' },
   disabled: { label: '利用情報の送信がオフ', description: '最後に届いた情報では、利用記録を送らない設定でした。現在の設定は未確認です。', color: 'text-slate-300' },
-  postponed: { label: '保留（今は決めない）', description: '「今は決めない」が届いています。機能利用の情報は収集しません。', color: 'text-amber-300' },
+  postponed: { label: '保留（今は決めない）', description: '「今は決めない」が届いています。週次の機能利用情報は受信しません。', color: 'text-amber-300' },
   not_presented: { label: '協力の案内前', description: '最後に届いた設定では、まだ協力の案内を表示していません。', color: 'text-sky-300' },
   unanswered: { label: '案内済み・未回答', description: '案内したことは確認できましたが、選択は届いていません。閉じた理由や現在の状態は分かりません。', color: 'text-amber-300' },
   unknown: { label: '情報がなく、まだ分からない', description: '分析情報を確認できません。設定・未起動・通信失敗などの理由は不明です。', color: 'text-slate-300' },
@@ -147,7 +147,7 @@ function writeUsageAnalysis(comparison,environment,supplement={}) {
   fs.writeFileSync(outputPath,JSON.stringify({schema:1,environment,scope:'all_members',...supplement,historicalLimitations:[
     '計測スキーマ3の導入前にFirestore/端末へ保存されていない日別履歴は復元できません。',
     '旧会員の初回7日間は、計測開始後に新たな実利用が観測されるまで比較対象になりません。',
-    '同意拒否・不明の会員には機能利用情報を収集せず、同意撤回時は保存済み履歴を削除します。',
+    '週次報告は同意済みの会員から受信し、同意撤回時は週次履歴を削除します。',
   ],...comparison},null,2),'utf8');
   return outputPath;
 }
@@ -472,8 +472,8 @@ async function fetchFirestoreMembers(token, environment = 'production') {
   return results;
 }
 
-async function fetchFirestoreUsageHistory(token, environment = 'production') {
-  const prefix = `${firestoreRoot(environment)}/usage_history`;
+async function fetchFirestoreUsageHistory(token, environment = 'production', collection = 'usage_history') {
+  const prefix = `${firestoreRoot(environment)}/${collection}`;
   const results=[]; let pageToken='';
   do {
     const url=`https://firestore.googleapis.com/v1/${prefix}?pageSize=300${pageToken?`&pageToken=${encodeURIComponent(pageToken)}`:''}`;
@@ -592,6 +592,12 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
     </tr>
   `).join('');
 
+  const localReports = featureStats.localReports;
+  const localUsageRows = Object.entries(FEATURE_LABELS).map(([name, label]) => {
+    const recordedCounts = (localReports ?? []).map(report => report.counts?.[name])
+      .filter(count => Number.isSafeInteger(count) && count > 0 && count <= 1_000_000_000);
+    return `<tr class="border-b border-slate-800"><td class="py-2">${label}</td><td class="text-right">${recordedCounts.length}</td><td class="text-right">${recordedCounts.reduce((total, count) => total + count, 0).toLocaleString('ja-JP')}</td></tr>`;
+  }).join('');
   const observation = featureStats.gaObservation;
   const hasGaObservation = observation && /^\d{4}-\d{2}-\d{2}$/.test(observation.date) && Number.isSafeInteger(observation.users) && observation.users >= 0;
   const todayDau = hasGaObservation ? observation.users : '—';
@@ -732,6 +738,14 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
     </div>
     <div data-dashboard-group="features" class="glass p-6 rounded-2xl shadow-xl space-y-3">
       <h2 class="text-lg font-bold">今週の機能別利用者</h2>
+      <section id="local-usage-reports" class="my-4 rounded-xl border border-slate-700 p-4">
+        <h3 class="font-semibold">PCから任意提供された累計利用回数</h3>
+        <p class="mt-2 text-sm text-slate-400">集計期間はPCごとに異なります。週次・初回7日間の集計とは別に表示しています。</p>
+        ${localReports == null ? '<p>取得できませんでした。</p>' : localReports.length === 0 ? '<p>提供はまだ届いていません。</p>' : `
+          <p class="mt-2 text-sm">提供元 ${localReports.length} 台</p>
+          <table class="mt-2 w-full text-sm"><thead><tr class="text-left"><th>機能</th><th class="text-right">記録ありPC</th><th class="text-right">累計回数</th></tr></thead><tbody>${localUsageRows}</tbody></table>
+        `}
+      </section>
       <p class="text-sm text-slate-400"><span id="featureWeek">${featureStats.week}</span>（UTC）・利用人数は会員ごとに1回だけ数えます。全会員比の分母は全会員 <span id="featureTotal">${totalMembers}</span>人です。</p>
       <p class="text-sm text-amber-300">今週の報告者: <span id="featureReporting">${featureStats.reporting}</span> / <span id="featureCoverageTotal">${totalMembers}</span>人。機能別の今週の報告者内記録率は「記録あり人数 ÷ 判定できた人数」です。利用記録があるか、今週の対応情報で計測可能と確認できた報告者だけを分母にします。閲覧確認は本文への操作後に5秒間表示した記録で、読了や閲覧だけの利用を保証しません。旧版の閲覧は不明です。機能名なし・未計測・情報不足は未使用とは扱いません。判定できた人数が0人なら割合は不明です。</p>
       <p class="text-sm text-slate-400">クイックランチャーへしまうは計測対応版から届いた情報だけで判定します。旧版の未計測は利用ゼロではありません。タグ一括格納は成功した付箋1枚につき1回記録します。</p>
@@ -1179,9 +1193,10 @@ async function collectStatsData(environment, canPublish) {
   ]);
   const gaToken=gaAuth?.token??null;
 
-  const [members,history, gaData] = await Promise.all([
+  const [members,history, localReports, gaData] = await Promise.all([
     fetchFirestoreMembers(dbToken, environment),
     fetchFirestoreUsageHistory(dbToken,environment),
+    fetchFirestoreUsageHistory(dbToken, environment, 'local_usage_reports').catch(() => null),
     (environment === 'production' && gaToken ? fetchGa4Data(gaToken) : Promise.resolve({ dauData: null, eventData: null, featData: null, weeklyFeatureData:null, weeklyFeatureError:environment==='development'?'GA4 is not queried for the development environment':gaAuth?.error??'GA4 authentication was unavailable' })).catch(() => {
       console.warn('GA4 request failed; weekly data will be marked unavailable.');
       return { dauData: null, eventData: null, featData: null, weeklyFeatureData:null, weeklyFeatureError:'GA4 request failed due to network or API response error' };
@@ -1242,6 +1257,7 @@ async function collectStatsData(environment, canPublish) {
   const comparison=buildUsageComparison(members,history,new Date(),analysisKey());
   const latestGaDate = Object.keys(gaDauMap).sort().at(-1);
   featureStats.gaObservation = latestGaDate ? {date:latestGaDate,users:gaDauMap[latestGaDate].activeUsers} : null;
+  featureStats.localReports = localReports;
   featureStats.webUsage = gaData.webUsage ?? null;
   featureStats.webAccess = gaData.webAccess ?? null;
   const ga4WeeklyFeatures=weeklyGaFeatureRows(gaData.weeklyFeatureData);

@@ -306,7 +306,7 @@ pageClass: feature-traceability-page
   - **用語**：用語の意味を8節形式で作り、`Terms/` に置かれる〔仕様：002_PC §11.9／コード：TermCreateModal.tsx・lib.rs `fusen_create_term_note`〕
   - **結晶の棚と「閉じる（返す）」**：作った結晶はクイックランチャーの種類タブ（手順／QA／用語集）から探して開き、閉じるときは最新内容を保存して棚へ返す。結晶の作り置きウィンドウで再表示も速い〔仕様：002_PC §11.4・§11.5／コード：lib.rs `fusen_return_recipe`〕
   - **ひな形の編集**：新しく作る結晶の節名・役割・順序を種類別に設定できる〔仕様：002_PC §11.10／コード：launcher.rs `fusen_get_crystal_formats`・設定画面「ひな形」タブ〕
-- **会員番号**：利用者を匿名の会員番号で識別し、設定画面で自分の番号を確認できる〔仕様：009_MEMBERSHIP §1・§2／コード：SupportMemberNumber.tsx・member_identity.rs〕
+- **会員番号**：利用者を匿名の会員番号で識別し、設定画面で自分の番号を確認できる。設定でPC内の累計利用回数を表示し、表示分を任意で提供できる〔仕様：009_MEMBERSHIP §1〜§3／コード：SupportMemberNumber.tsx・MemberSettings.tsx・member_identity.rs〕
 - **機能利用分析（同意制）**：「匿名の利用状況」と「会員別分析」の両方へ明示同意した場合だけ、機能ごとの週間使用回数を PC 内で集計して GA4 へ送る。付箋本文・タイトル・タグ名・検索語などの個人情報は送らない。拒否しても全機能を使え、設定からいつでも変更できる〔要求：§8.4 SPEC-NF-03-04／仕様：009_MEMBERSHIP §3／コード：AnalyticsConsentDialog.tsx〕
 - **開発者ホットライン（お便り）**：開発者からのお知らせが会員認証付きで届き（常駐中に約3時間ごと確認）、設定画面の「開発者とのやりとり」に表示される。新着時は小窓で知らせ、お便りカードの直下から返信できる〔仕様：009_MEMBERSHIP §4／コード：lib.rs `member_announcements`・AnnouncementCard.tsx〕
 - **開発者とのやりとり掲示板**：連絡先を入力しなくても、匿名の `conversation_id` で開発者と1対1のやりとりができる。ユーザーが明示的に選んだ画像を最大3枚まで添付でき、開発者の返信は Discord 経由で届く。既存の付箋本文や Drive 内ファイルは送信しない〔仕様：002_PC §6.6・007_COMMUNICATION〕

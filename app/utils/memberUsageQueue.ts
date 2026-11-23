@@ -2,7 +2,9 @@
 import { invoke } from '@tauri-apps/api/core';
 
 const pending = new Map<string, number>();
-let retryBatch: { batchId: string; counts: Record<string, number> } | undefined;
+const localPending = new Map<string, number>();
+const weeklyPending = new Map<string, number>();
+let retryBatch: { batchId: string; counts: Record<string, number>; localOnly?: true; weeklyOnly?: true } | undefined;
 let retryTimer: number | undefined;
 let generation = 0;
 let flushing: Promise<void> | undefined;
@@ -12,16 +14,22 @@ async function flush() {
   if (flushing) return flushing;
   flushing = flushOnce().finally(() => {
     flushing = undefined;
-    if (!retryBatch && pending.size > 0) void flush();
+    if (!retryBatch && (pending.size > 0 || localPending.size > 0 || weeklyPending.size > 0)) void flush();
   });
   return flushing;
 }
 
 async function flushOnce() {
   if (!retryBatch) {
-    if (pending.size === 0) return;
-    retryBatch = { batchId: crypto.randomUUID(), counts: Object.fromEntries(pending) };
-    pending.clear();
+    const source = pending.size > 0 ? pending : localPending.size > 0 ? localPending : weeklyPending;
+    if (source.size === 0) return;
+    retryBatch = {
+      batchId: crypto.randomUUID(),
+      counts: Object.fromEntries(source),
+      ...(source === localPending ? { localOnly: true as const } : {}),
+      ...(source === weeklyPending ? { weeklyOnly: true as const } : {}),
+    };
+    source.clear();
   }
   const batch = retryBatch;
   const startedAt = generation;
@@ -36,8 +44,9 @@ async function flushOnce() {
   }
 }
 
-export function countMemberFeature(feature: string) {
-  pending.set(feature, (pending.get(feature) ?? 0) + 1);
+export function countMemberFeature(feature: string, mode: 'both' | 'local' | 'weekly' = 'both') {
+  const target = mode === 'local' ? localPending : mode === 'weekly' ? weeklyPending : pending;
+  target.set(feature, (target.get(feature) ?? 0) + 1);
   if (!flushScheduled) {
     flushScheduled = true;
     queueMicrotask(() => { flushScheduled = false; void flush(); });
@@ -48,8 +57,20 @@ export function flushMemberFeatureQueue() {
   return flush();
 }
 
+export function stopSharingMemberFeatures() {
+  for (const [feature, count] of pending) {
+    localPending.set(feature, (localPending.get(feature) ?? 0) + count);
+  }
+  pending.clear();
+  weeklyPending.clear();
+  if (retryBatch?.weeklyOnly) retryBatch = undefined;
+  else if (retryBatch) retryBatch.localOnly = true;
+}
+
 export function clearMemberFeatureQueue() {
   generation++;
+  localPending.clear();
+  weeklyPending.clear();
   pending.clear();
   retryBatch = undefined;
   if (retryTimer !== undefined) window.clearTimeout(retryTimer);

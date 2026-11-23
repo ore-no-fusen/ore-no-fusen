@@ -3,11 +3,76 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { flushMemberFeatureQueue } from '../utils/memberUsageQueue';
 import { safeUnlisten } from '../utils/safeUnlisten';
 import { ANALYTICS_CONSENT_RECONFIRMATION_VERSION } from '../utils/analyticsConsentPrompt';
 
 type MemberView = { generalNumber: number | null; analyticsSubject: string | null; environment: string; partnerStars?: number; consentPromptState?: string };
 type UsageSettings = { analytics_consent?: 'granted' | 'denied'; analytics_consent_reconfirmation_version?: number; [key: string]: unknown };
+const LOCAL_FEATURES = [
+  ['note_created', '付箋の作成', 'Create note'], ['note_edited', '付箋の編集', 'Edit note'],
+  ['tag_add', 'タグの追加', 'Add tag'], ['alarm_set', 'アラームの設定', 'Set alarm'],
+  ['iphone_send', 'iPhoneへ送信', 'Send to iPhone'], ['iphone_receive', 'iPhoneから受信', 'Receive from iPhone'],
+  ['search_open', '検索画面を開く', 'Open search'], ['note_duplicate', '付箋の複製', 'Duplicate note'],
+  ['note_archive', 'フォルダーへしまう', 'Move to folder'], ['launcher_store', 'ランチャーへしまう', 'Store in launcher'],
+  ['outline_toggle', '付箋の折りたたみ', 'Fold note'], ['image_attach', '画像の添付', 'Attach image'],
+  ['web_sync', 'Webと同期', 'Sync with Web'], ['note_read', '付箋の閲覧確認', 'Note viewing'],
+  ['web_guide_open', 'Web連携の入口を開く', 'Open Web setup'],
+];
+
+type LocalCounts = Record<string, number>;
+
+function LocalUsage({ en, registered }: { en: boolean; registered: boolean }) {
+  const [counts, setCounts] = useState<LocalCounts | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<'read-error' | 'send-error' | 'sent'>();
+  async function load() {
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      await flushMemberFeatureQueue();
+      setCounts(await invoke<LocalCounts>('member_local_usage'));
+    } catch {
+      setStatus('read-error');
+    } finally { setBusy(false); }
+  }
+  async function send() {
+    if (!counts || !registered) return;
+    setBusy(true);
+    setStatus(undefined);
+    try {
+      await invoke('member_share_local_usage', { counts });
+      setStatus('sent');
+    } catch {
+      setStatus('send-error');
+    } finally { setBusy(false); }
+  }
+  return <section className="mt-5 border-t border-slate-200 pt-4">
+    <h3 className="font-semibold">{en ? 'Usage on this PC' : 'このPCの利用回数'}</h3>
+    <p className="mt-2 text-sm">{en
+      ? 'This PC keeps cumulative feature counts from the time this version starts recording. You can send the counts shown below once, regardless of your weekly sharing setting.'
+      : 'この機能が記録を始めてからの利用回数を、このPCにためます。週次報告の設定にかかわらず、表示した回数を今回だけ送信できます。'}</p>
+    <button disabled={busy} onClick={() => void load()} className="mt-3 rounded border px-3 py-2 text-sm">{en ? 'Show current counts' : '現在の回数を表示する'}</button>
+    {counts && <>
+      <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+        {LOCAL_FEATURES.map(([id, ja, english]) => <React.Fragment key={id}>
+          <dt>{en ? english : ja}</dt><dd className="text-right">{(counts[id] ?? 0).toLocaleString(en ? 'en' : 'ja')}</dd>
+        </React.Fragment>)}
+      </dl>
+      <p className="mt-3 text-sm">{en
+        ? 'The report contains feature names and counts. Your account authenticates the request, and a PC identifier prevents duplicate totals.'
+        : '送る内容は機能名と回数です。会員認証を使い、PCごとの識別子で再送時の二重集計を防ぎます。'}</p>
+      {!registered && <p className="mt-2 text-sm">{en ? 'Sending is available after member registration.' : '会員登録が完了すると送信できます。'}</p>}
+      <button disabled={busy || !registered || !Object.keys(counts).length} onClick={() => void send()} className="mt-3 rounded border px-3 py-2 text-sm disabled:opacity-50">{en ? 'Send these counts once' : '表示した回数を今回だけ送信する'}</button>
+    </>}
+    {status && <p role="status" className="mt-2 text-sm">{{
+      'read-error': en ? 'Could not read the counts.' : '回数を読み込めませんでした。',
+      'send-error': en ? 'Could not confirm delivery. You can retry.' : '送信の完了を確認できませんでした。もう一度試せます。',
+      sent: en ? 'Counts sent.' : '利用回数を送信しました。',
+    }[status]}</p>}
+  </section>;
+}
+
 const PARTNER_RANKS = [
   { min: 1, stars: 1, ja: '改善パートナー', en: 'Improvement Partner' },
   { min: 4, stars: 2, ja: '継続パートナー', en: 'Continuing Partner' },
@@ -63,6 +128,7 @@ export default function MemberSettings({ language }: { language: string }) {
       <button disabled={busy || !view} onClick={() => void consent(true)} className="rounded border px-3 py-2">{en ? 'Help improve' : '改善に協力する'}</button>
       <button disabled={busy || !view} onClick={() => void consent(false)} className="rounded border px-3 py-2">{en ? 'Do not send / stop' : '送信しない・停止する'}</button>
     </div>
+    <LocalUsage en={en} registered={Boolean(view?.generalNumber)} />
     {error && <p role="status" className="mt-3 text-sm text-amber-800">{en ? 'Member data could not be read or synchronized. Please retry when online.' : '会員情報の読み込み、またはサーバーとの同期ができませんでした。通信可能な状態で再確認してください。'}</p>}
   </section>;
 }

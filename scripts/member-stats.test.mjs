@@ -3,6 +3,14 @@ import { test } from 'node:test';
 import { chromium } from '@playwright/test';
 import { webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
+test('任意提供の累計は台数と回数を表示し、取得不能と未提供を区別する', () => {
+  const html = localReports => generateHtml([], 0, 0, 0, 0, [], [], '', { today: 0, week: 0, unknown: 0 }, false, 'development', { ...featureUsageStats([]), localReports });
+  assert.match(html([{ counts: { note_edited: 7 } }, { counts: { note_edited: 3 } }]), /提供元 2 台/);
+  assert.match(html([{ counts: { note_edited: 7 } }, { counts: { note_edited: 3 } }]), /付箋の編集<\/td><td class="text-right">2<\/td><td class="text-right">10<\/td>/);
+  assert.match(html([]), /提供はまだ届いていません/);
+  assert.match(html(null), /取得できませんでした/);
+});
+
 test('保留は明示報告だけで判定し、未到着・未案内・未回答・拒否と混同しない',()=>{
   const states=featureUsageStats([
     {generalNumber:1},

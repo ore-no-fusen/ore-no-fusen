@@ -7,6 +7,29 @@ vi.mock('@tauri-apps/api/event',()=>({listen:vi.fn(async(name:string,handler:any
 import MemberSettings from './MemberSettings';
 beforeEach(()=>{ipc.handlers.clear();ipc.invoke.mockReset();ipc.invoke.mockImplementation(async(command:string)=>command==='get_settings'?{analytics_consent:'granted',language:'ja'}:{generalNumber:10000});});
 afterEach(cleanup);
+
+it('週次報告を停止していても、表示した回数を明示操作でだけ単発送信できる', async () => {
+  const counts = { note_edited: 7 };
+  ipc.invoke.mockImplementation(async (command: string) => {
+    if (command === 'get_settings') return { analytics_consent: 'denied' };
+    if (command === 'member_local_usage') return counts;
+    if (command === 'member_share_local_usage') throw new Error('offline');
+    return { generalNumber: 10000 };
+  });
+  render(<MemberSettings language="ja"/>);
+  await screen.findByText('現在の設定：送信しない');
+  fireEvent.click(screen.getByRole('button', { name: '現在の回数を表示する' }));
+  await screen.findByText('7');
+  expect(ipc.invoke.mock.calls.some(([name]) => name === 'member_share_local_usage')).toBe(false);
+  const send = screen.getByRole('button', { name: '表示した回数を今回だけ送信する' });
+  fireEvent.click(send);
+  await screen.findByText(/送信の完了を確認できませんでした/);
+  ipc.invoke.mockResolvedValue(undefined);
+  fireEvent.click(send);
+  await screen.findByText('利用回数を送信しました。');
+  expect(ipc.invoke).toHaveBeenLastCalledWith('member_share_local_usage', { counts });
+  expect(screen.getByText('現在の設定：送信しない')).toBeTruthy();
+});
 it('初回と同じ設定として表示し、停止時にサーバー同期も行う',async()=>{
  render(<MemberSettings language="ja"/>);
  await screen.findByText('現在の設定：協力する');

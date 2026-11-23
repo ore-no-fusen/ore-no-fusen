@@ -6514,6 +6514,8 @@ pub fn run() {
             member_identity::feedback_environment,
             member_identity::member_consent_prompt_event,
             member_identity::member_record_batch,
+            member_identity::member_local_usage,
+            member_identity::member_share_local_usage,
             member_identity::member_flush,
             member_identity::member_open_time_tick,
             member_identity::member_sync_usage,

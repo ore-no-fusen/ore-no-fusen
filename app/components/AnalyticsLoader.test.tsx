@@ -133,7 +133,7 @@ describe('AnalyticsLoader low-impact scheduling', () => {
     expect(invokeMock).not.toHaveBeenCalledWith('member_heartbeat');
   });
 
-  it('keeps feature counting disabled in a note window when consent is denied', async()=>{
+  it('counts locally without a weekly report in a note window when consent is denied', async()=>{
     windowLabel.value='note-2';
     (window as any).__TAURI_INTERNALS__={};
     invokeMock.mockResolvedValue({analytics_consent:'denied'});
@@ -142,7 +142,8 @@ describe('AnalyticsLoader low-impact scheduling', () => {
     expect((window as any).__FUSEN_ANALYTICS_GRANTED__).toBe(false);
     trackEvent('feature_used',{feature_name:'note_edited'});
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(invokeMock).not.toHaveBeenCalledWith('member_record_batch',expect.anything());
+    expect(invokeMock).toHaveBeenCalledWith('member_record_batch', expect.objectContaining({counts:{note_edited:1},localOnly:true}));
+    expect(invokeMock).not.toHaveBeenCalledWith('member_share_local_usage', expect.anything());
   });
 
   it('does nothing when TAURI_DEV is set in a browser without a Tauri window', async()=>{

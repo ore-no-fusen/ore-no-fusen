@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "docs-v2/000_FEATURE_TREE.md",
-  "sourceSha256": "404a62e756c38a5a764d64923c19d36138d9782ce2242cefce49fb6c8d18dde3",
+  "sourceSha256": "6cb3c0788363b2e0705aca79bcae9e5c0ff584b3833d782453e7869f4cc1d45c",
   "families": [
     [
       "U",
@@ -437,8 +437,24 @@
           "file": "app/api/siri-send/route.test.ts"
         },
         {
-          "when": "会員API",
+          "when": "会員API・PC内累計の手動提供",
           "file": "app/api/members/lib/service.test.ts"
+        },
+        {
+          "when": "PC内累計と週次報告の分離",
+          "file": "app/components/AnalyticsLoader.test.tsx"
+        },
+        {
+          "when": "PC内累計の表示と単発送信",
+          "file": "app/components/MemberSettings.test.tsx"
+        },
+        {
+          "when": "任意提供のダッシュボード表示",
+          "file": "scripts/member-stats.test.mjs"
+        },
+        {
+          "when": "端末内累計の保持と重複排除",
+          "file": "src-tauri/src/member_identity.rs"
         },
         {
           "when": "会員番号の画面",

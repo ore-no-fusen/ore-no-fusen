@@ -157,6 +157,27 @@ export class MemberService {
 
     return announcements;
   }
+  async shareLocalUsage(auth: Credentials, reporterId: unknown, counts: unknown) {
+    if (typeof reporterId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(reporterId)
+      || !counts || typeof counts !== 'object' || Array.isArray(counts)) {
+      throw new FeedbackRequestError('Invalid local usage report', 400);
+    }
+    const entries = Object.entries(counts);
+    if (!entries.length || entries.some(([name, count]) => !featureNames.has(name)
+      || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1 || count > 1_000_000_000)) {
+      throw new FeedbackRequestError('Invalid local usage counts', 400);
+    }
+    await this.authenticate(auth);
+    const path = `local_usage_reports/${auth.memberId}_${reporterId}`;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const current = await this.db.get<{ counts: Record<string, number> }>(path);
+      const merged = { ...current?.value.counts };
+      for (const [name, count] of entries) merged[name] = Math.max(merged[name] ?? 0, count as number);
+      if (await this.db.commit([{ path, value: { counts: merged }, version: current?.version ?? null }])) return { saved: true };
+    }
+    throw new FeedbackRequestError('Local usage update busy; retry later', 503);
+  }
+
   async recordUsage(auth: Credentials, week: unknown, features: unknown, consent: unknown, openMinutes: unknown, usageSchema?: unknown, history?: unknown, reporterId?: unknown, firstUseAt?: unknown, consentStatus?: unknown) {
     if((consentStatus==='unknown'||consentStatus==='not_presented'||consentStatus==='unanswered'||consentStatus==='postponed')&&week===undefined&&features===undefined&&consent===undefined&&openMinutes===undefined) {
       for(let attempt=0;attempt<4;attempt++) {

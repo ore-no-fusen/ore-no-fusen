@@ -26,6 +26,9 @@ pub struct MemberLocal {
     #[serde(default)] analytics_subject: Option<String>,
     #[serde(default, rename="consent", skip_serializing)] legacy_consent: Option<bool>,
     #[serde(default, rename="consent_linked", skip_serializing)] legacy_consent_linked: bool,
+    #[serde(default)] local_counts: BTreeMap<String, u64>,
+    #[serde(default)] local_batch_ids: Vec<String>,
+    #[serde(default)] local_reporter_id: Option<String>,
     #[serde(default)] weeks: BTreeMap<String, WeeklyUsage>,
     #[serde(default)] first_use_at: Option<String>,
     #[serde(default)] measurement_started_at: Option<String>,
@@ -229,17 +232,62 @@ pub fn member_get(state:State<'_,Mutex<AppState>>)->Result<MemberView,String>{le
 
 /// Adds and durably saves one UI-side batch. Replayed batch IDs are ignored.
 #[tauri::command]
-pub fn member_record_batch(state:State<'_,Mutex<AppState>>,batch_id:String,counts:BTreeMap<String,u64>)->Result<(),String>{
+pub fn member_record_batch(state:State<'_,Mutex<AppState>>,batch_id:String,counts:BTreeMap<String,u64>,local_only:Option<bool>,weekly_only:Option<bool>)->Result<(),String>{
     if counts.is_empty(){return Ok(());} if batch_id.len()!=36 || uuid::Uuid::parse_str(&batch_id).is_err() || counts.len()>FEATURES.len() || counts.iter().any(|(n,c)|!FEATURES.contains(&n.as_str())||*c==0||*c>1_000_000){return Err("Invalid feature batch".into());}
     let mut g=state.lock().map_err(|_|"State unavailable")?;
     ensure(&mut g)?;
-    if g.usage_consent != Some(true) { return Ok(()); }
-    if g.member.as_ref().ok_or("Member identity unavailable")?.recorded_batch_ids.iter().any(|id|id==&batch_id) { return Ok(()); }
-    let before=g.member.as_ref().ok_or("Member identity unavailable")?.clone();
-    record_batch(&mut g,batch_id,counts,Utc::now());
+    let before = g.member.as_ref().ok_or("Member identity unavailable")?.clone();
+    if !record_local_batch(&mut g, batch_id, counts, local_only == Some(true), weekly_only == Some(true), Utc::now()) { return Ok(()); }
     if let Err(error)=persist(g.member.as_ref().ok_or("Member identity unavailable")?) { g.member=Some(before); return Err(error); }
     Ok(())
 }
+
+fn record_local_batch(state: &mut AppState, batch_id: String, counts: BTreeMap<String, u64>, local_only: bool, weekly_only: bool, now: chrono::DateTime<Utc>) -> bool {
+    let Some(member) = state.member.as_mut() else { return false; };
+    if member.local_batch_ids.contains(&batch_id) { return false; }
+    if !weekly_only { add_local_counts(member, &counts); }
+    member.local_batch_ids.push(batch_id.clone());
+    if member.local_batch_ids.len() > 512 { member.local_batch_ids.remove(0); }
+    if !local_only { record_batch(state, batch_id, counts, now); }
+    true
+}
+fn add_local_counts(member: &mut MemberLocal, counts: &BTreeMap<String, u64>) {
+    for (name, count) in counts {
+        let total = member.local_counts.entry(name.clone()).or_default();
+        *total = total.saturating_add(*count).min(1_000_000_000);
+    }
+}
+
+#[tauri::command]
+pub fn member_local_usage(state: State<'_, Mutex<AppState>>) -> Result<BTreeMap<String, u64>, String> {
+    let mut g = state.lock().map_err(|_| "State unavailable")?;
+    Ok(ensure(&mut g)?.local_counts.clone())
+}
+
+#[tauri::command]
+pub async fn member_share_local_usage(state: State<'_, Mutex<AppState>>, counts: BTreeMap<String, u64>) -> Result<(), String> {
+    let snapshot = {
+        let mut g = state.lock().map_err(|_| "State unavailable")?;
+        let member = ensure(&mut g)?;
+        if counts.is_empty() || counts.iter().any(|(name, count)| *count == 0 || !member.local_counts.get(name).is_some_and(|total| count <= total)) {
+            return Err("Invalid local usage snapshot".into());
+        }
+        if member.general_number.is_none() { return Err("Member registration is pending".into()); }
+        if member.local_reporter_id.is_none() {
+            let mut next = member.clone();
+            next.local_reporter_id = Some(uuid::Uuid::new_v4().to_string());
+            persist(&next)?;
+            *member = next;
+        }
+        member.clone()
+    };
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|_| "Cannot create member client")?;
+    let response = post(&client, &endpoint()?, "local-usage", &snapshot,
+        serde_json::json!({"reporterId": snapshot.local_reporter_id, "counts": counts})).await?;
+    if response["saved"] != true { return Err("Usage report was not saved".into()); }
+    Ok(())
+}
+
 fn record_batch(g:&mut AppState,batch_id:String,counts:BTreeMap<String,u64>,now:chrono::DateTime<Utc>)->bool{
     if g.usage_consent!=Some(true){return false;}
     let Some(member)=g.member.as_ref()else{return false;};
@@ -272,12 +320,15 @@ fn observe_current_day(member: &mut MemberLocal, now: chrono::DateTime<Utc>) {
     let daily=usage.days.entry(day).or_default(); daily.observed_at.get_or_insert_with(||instant.clone()); daily.observed_through=Some(instant); daily.supported_features=FEATURES.iter().map(|v|(*v).to_string()).collect();
 }
 pub(crate) fn record_launcher_store(state: &mut AppState) {
-    record_counts(state, BTreeMap::from([("launcher_store".into(), 1)]), Utc::now());
+    let counts = BTreeMap::from([("launcher_store".into(), 1)]);
+    if let Some(member) = state.member.as_mut() { add_local_counts(member, &counts); }
+    record_counts(state, counts, Utc::now());
 }
 
 #[tauri::command]
 pub fn member_flush(state:State<'_,Mutex<AppState>>)->Result<(),String>{
-    let snapshot={let g=state.lock().map_err(|_|"State unavailable")?;match g.member.as_ref(){Some(v)=>v.clone(),None=>return Ok(())}}; persist(&snapshot)
+    let g = state.lock().map_err(|_| "State unavailable")?;
+    match g.member.as_ref() { Some(member) => persist(member), None => Ok(()) }
 }
 
 #[tauri::command]
@@ -399,11 +450,12 @@ pub async fn member_sync(app:tauri::AppHandle,state:State<'_,Mutex<AppState>>)->
     let result=async{let client=reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|_|"Cannot create member client")?;let registered=post(&client,&base,"register",&snapshot,serde_json::json!({})).await?;
         let number=registered["generalNumber"].as_u64().filter(|n|*n>=10000).ok_or("Invalid member number")?;
         let subject=registered["analyticsSubject"].as_str().filter(|s|s.len()>=32&&s.len()<=64).ok_or("Invalid analysis ID")?.to_string();Ok::<(u64,String),String>((number,subject))}.await;
-    let (snapshot,view)={
+    let view={
         let mut g=state.lock().map_err(|_|"State unavailable")?;let value=ensure(&mut g)?;value.syncing=false;let(number,subject)=result?;value.general_number=Some(number);value.analytics_subject=Some(subject);
-        (value.clone(),value.view())
+        persist(value)?;
+        value.view()
     };
-    persist(&snapshot)?;let _=app.emit("member_updated",view.clone());Ok(view)
+    let _=app.emit("member_updated",view.clone());Ok(view)
 }
 
 // --- ハートビート（開発者ホットライン + 会員生存確認） ---
@@ -603,6 +655,23 @@ mod segment_tests {
         assert_eq!(select_feedback_environment("disabled", true), "production");
         assert_eq!(select_feedback_environment("unexpected", true), "disabled");
     }
+    #[test]
+    fn private_batch_survives_weekly_opt_out_without_entering_weekly_history() {
+        let mut state = AppState { member: Some(MemberLocal::default()), usage_consent: Some(false), ..Default::default() };
+        let now = Utc::now();
+        let counts = BTreeMap::from([("note_edited".into(), 2)]);
+        assert!(record_local_batch(&mut state, "private".into(), counts.clone(), true, false, now));
+        state.usage_consent = Some(true);
+        assert!(!record_local_batch(&mut state, "private".into(), counts.clone(), true, false, now));
+        assert!(state.member.as_ref().unwrap().weeks.is_empty());
+        assert!(record_local_batch(&mut state, "both".into(), counts, false, false, now));
+        let member = state.member.as_mut().unwrap();
+        assert!(!member.weeks.is_empty());
+        assert!(clear_usage(member));
+        assert!(member.weeks.is_empty());
+        assert_eq!(member.local_counts["note_edited"], 4);
+    }
+
     #[test]
     fn launcher_store_records_counts_and_days_only_with_consent() {
         let now = chrono::DateTime::parse_from_rfc3339("2026-10-11T00:00:00Z").unwrap().with_timezone(&Utc);

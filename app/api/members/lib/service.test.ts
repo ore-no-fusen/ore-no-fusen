@@ -14,6 +14,25 @@ class MemoryDb implements MemberDatabase {
 }
 const auth={memberId:'123e4567-e89b-42d3-a456-426614174000',secretToken:'a'.repeat(43)};
 
+describe('optional local usage report', () => {
+  it('authenticates, deduplicates snapshots, and leaves weekly sharing settings intact', async () => {
+    const db = new MemoryDb();
+    const service = new MemberService(db);
+    const reporter = '123e4567-e89b-42d3-a456-426614174001';
+    await service.register(auth);
+    await service.recordUsage(auth, '2026-W43', [], false, 0, 3);
+    await expect(service.shareLocalUsage({ ...auth, secretToken: 'b'.repeat(43) }, reporter, { note_edited: 3 })).rejects.toThrow();
+    await expect(service.shareLocalUsage(auth, reporter, { note_body: 1 })).rejects.toMatchObject({ status: 400 });
+    expect(await db.list('local_usage_reports')).toHaveLength(0);
+    await service.shareLocalUsage(auth, reporter, { note_edited: 3 });
+    await service.shareLocalUsage(auth, reporter, { note_edited: 3 });
+    await service.shareLocalUsage(auth, reporter, { note_edited: 2, tag_add: 1 });
+    expect((await db.list('local_usage_reports')).map(row => row.value)).toEqual([{ counts: { note_edited: 3, tag_add: 1 } }]);
+    expect(await db.list('usage_history')).toHaveLength(0);
+    expect((await service.authenticate(auth)).value).toMatchObject({ usageConsent: false, partnerStars: 0 });
+  });
+});
+
 describe('member registration',()=>{
   it('案内前・未回答・保留を別々に保存し、同意や機能履歴を作らない',async()=>{
     const db=new MemoryDb(),service=new MemberService(db);

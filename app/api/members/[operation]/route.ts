@@ -24,6 +24,7 @@ export async function POST(req: Request) {
       case 'link-conversation': result = await service.linkConversation(auth,body.conversationId,body.conversationSecret); break;
       case 'heartbeat': result = await service.heartbeat(auth, body.week, body.features, body.consent, body.openMinutes, body.appVersion, body.usageSchema); break;
       case 'announcements': result = await service.announcements(auth); break;
+      case 'local-usage': result = await service.shareLocalUsage(auth, body.reporterId, body.counts); break;
       case 'usage': result = await service.recordUsage(auth, body.week, body.features, body.consent, body.openMinutes, body.usageSchema, body.history, body.reporterId, body.firstUseAt, body.consentStatus); break;
       default: throw new FeedbackRequestError('Not found', 404);
     }
