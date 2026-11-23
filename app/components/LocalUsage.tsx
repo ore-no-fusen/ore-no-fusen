@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { flushMemberFeatureQueue } from '../utils/memberUsageQueue';
+import MonthlyUsageChart from './MonthlyUsageChart';
 
 type Counts = Record<string, number>;
 type Report = { months: Record<string, Counts>; legacy: Counts };
@@ -14,7 +15,6 @@ export default function LocalUsage({ en, registered, features }: {
 }) {
   const [report, setReport] = useState<Report>();
   const [month, setMonth] = useState('');
-  const [feature, setFeature] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const locale = en ? 'en' : 'ja';
@@ -25,12 +25,6 @@ export default function LocalUsage({ en, registered, features }: {
   const monthLabel = (key: string) => new Intl.DateTimeFormat(locale, {
     year: 'numeric', month: 'long', timeZone: 'UTC',
   }).format(new Date(key + '-01T00:00:00Z'));
-  const graph = months.slice(-12).map(key => {
-    const values = report?.months[key] ?? {};
-    return { key, count: feature ? values[feature] ?? 0 : Object.values(values).reduce((sum, count) => sum + count, 0) };
-  });
-  const max = Math.max(1, ...graph.map(row => row.count));
-
   async function load() {
     setBusy(true);
     setStatus('');
@@ -69,24 +63,7 @@ export default function LocalUsage({ en, registered, features }: {
       : 'このPCの時刻に合わせて、機能ごとの回数を月別に記録します。開発者への送信は任意です。'}</p>
     <button disabled={busy} onClick={() => void load()} className="mt-3 rounded border px-3 py-2 text-sm">{en ? 'Show current counts' : '現在の回数を表示する'}</button>
     {report && !counts && <p className="mt-3 text-sm">{en ? 'No usage recorded yet.' : '利用回数はまだ記録されていません。'}</p>}
-    {graph.length > 0 && <section className="mt-4 rounded-lg border border-slate-200 p-4">
-      <h4 className="font-semibold">{en ? 'Monthly trend' : '月ごとの利用推移'}</h4>
-      <p className="mt-1 text-xs text-slate-600">{en ? 'Up to 12 recorded months' : '記録のある直近12か月分'}</p>
-      <label className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-        {en ? 'Feature shown in chart' : 'グラフに表示する機能'}
-        <select className="rounded border bg-white p-1" value={feature} onChange={event => setFeature(event.target.value)}>
-          <option value="">{en ? 'All features' : '全機能'}</option>
-          {features.map(([id, ja, english]) => <option key={id} value={id}>{en ? english : ja}</option>)}
-        </select>
-      </label>
-      <ul className="mt-3 space-y-2">
-        {graph.map(({ key, count }) => <li key={key} className="grid grid-cols-[7rem_1fr_auto] items-center gap-2 text-sm">
-          <span>{monthLabel(key)}</span>
-          <span className="h-2 rounded bg-slate-100" aria-hidden="true"><span className="block h-full rounded bg-sky-600" style={{ width: `${count / max * 100}%` }} /></span>
-          <span className="tabular-nums">{count.toLocaleString(locale)}</span>
-        </li>)}
-      </ul>
-    </section>}
+    {report && months.length > 0 && <MonthlyUsageChart en={en} counts={report.months} features={features} />}
     {counts && <div className="mt-4">
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
         {en ? 'Period shown in table' : '明細に表示する月'}

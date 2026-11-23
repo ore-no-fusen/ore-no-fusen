@@ -10,7 +10,7 @@ afterEach(cleanup);
 
 it('週次報告を停止していても、表示した回数を明示操作でだけ単発送信できる', async () => {
   const counts = { note_edited: 7 };
-  const history = { months: { '2026-09': { note_edited: 4 }, '2026-11': counts }, legacy: { note_created: 2 } };
+  const history = { months: { '2026-09': { note_edited: 4, tag_add: 2 }, '2026-11': counts }, legacy: { note_created: 2 } };
   ipc.invoke.mockImplementation(async (command: string) => {
     if (command === 'get_settings') return { analytics_consent: 'denied' };
     if (command === 'member_local_usage') return history;
@@ -22,8 +22,15 @@ it('週次報告を停止していても、表示した回数を明示操作で�
   fireEvent.click(screen.getByRole('button', { name: '現在の回数を表示する' }));
   await screen.findByRole('heading', { name: '月ごとの利用推移' });
   expect(screen.getByRole('combobox', { name: '明細に表示する月' })).toHaveProperty('value', '2026-11');
-  fireEvent.change(screen.getByRole('combobox', { name: 'グラフに表示する機能' }), { target: { value: 'tag_add' } });
-  expect(screen.getByRole('list').textContent).toContain('2026年11月0');
+  const chart = screen.getByRole('img', { name: '機能別の月間利用回数' });
+  const editLine = chart.querySelector('[data-feature=note_edited] path');
+  const tagLine = chart.querySelector('[data-feature=tag_add] path');
+  expect(editLine?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+  expect(editLine?.getAttribute('stroke')).not.toBe(tagLine?.getAttribute('stroke'));
+  expect(chart.textContent).toContain('26/10');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'タグの追加' }));
+  expect(chart.querySelector('[data-feature=tag_add]')).toBeNull();
+  expect(chart.querySelector('[data-feature=note_edited]')).toBeTruthy();
   expect(ipc.invoke.mock.calls.some(([name]) => name === 'member_share_local_usage')).toBe(false);
   const send = screen.getByRole('button', { name: 'この月だけ送信する' });
   fireEvent.click(send);
