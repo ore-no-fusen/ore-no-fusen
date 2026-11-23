@@ -8,6 +8,18 @@ type UsageFeatureCount = {count:number;activeDays:string[];lastUsedDay:string;fi
 type UsageHistoryWeek = { week: string; schema: number; appVersion: string; features: Record<string,UsageFeatureCount>; days: Record<string,{observedAt?:string|null;observedThrough?:string|null;supportedFeatures?:string[];features:Record<string,UsageFeatureCount>}>; measurementStartedAt?: string|null; supportedFeatures: string[] };
 
 const featureNames = new Set(['note_created', 'note_edited', 'tag_add', 'alarm_set', 'iphone_send', 'iphone_receive', 'search_open', 'note_duplicate', 'note_archive', 'launcher_store', 'outline_toggle', 'image_attach', 'web_sync', 'note_read', 'web_guide_open']);
+function validLocalCounts(value: unknown): value is Record<string, number> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && Object.entries(value).every(([name, count]) => featureNames.has(name)
+      && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 1_000_000_000);
+}
+
+function mergeLocalCounts(previous: Record<string, number> | undefined, next: Record<string, number>) {
+  const merged = { ...previous };
+  for (const [name, count] of Object.entries(next)) merged[name] = Math.max(merged[name] ?? 0, count);
+  return merged;
+}
+
 const isoInstant = (value: unknown): value is string => typeof value==='string' && Number.isFinite(Date.parse(value));
 const isoDay = (value: unknown): value is string => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0,10)===value;
 function minInstant(...values:(string|null|undefined)[]) {return values.filter(isoInstant).sort((a,b)=>Date.parse(a!)-Date.parse(b!))[0]??undefined;}
@@ -157,23 +169,26 @@ export class MemberService {
 
     return announcements;
   }
-  async shareLocalUsage(auth: Credentials, reporterId: unknown, counts: unknown) {
+  async shareLocalUsage(auth: Credentials, reporterId: unknown, counts: unknown, months: unknown = {}) {
     if (typeof reporterId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(reporterId)
-      || !counts || typeof counts !== 'object' || Array.isArray(counts)) {
+      || !months || typeof months !== 'object' || Array.isArray(months)) {
       throw new FeedbackRequestError('Invalid local usage report', 400);
     }
-    const entries = Object.entries(counts);
-    if (!entries.length || entries.some(([name, count]) => !featureNames.has(name)
-      || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1 || count > 1_000_000_000)) {
+    const entries = Object.entries(months);
+    if (!validLocalCounts(counts) || (!entries.length && !Object.keys(counts).length)
+      || entries.some(([month, values]) => !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !validLocalCounts(values) || !Object.keys(values).length)) {
       throw new FeedbackRequestError('Invalid local usage counts', 400);
     }
     await this.authenticate(auth);
     const path = `local_usage_reports/${auth.memberId}_${reporterId}`;
     for (let attempt = 0; attempt < 4; attempt++) {
-      const current = await this.db.get<{ counts: Record<string, number> }>(path);
-      const merged = { ...current?.value.counts };
-      for (const [name, count] of entries) merged[name] = Math.max(merged[name] ?? 0, count as number);
-      if (await this.db.commit([{ path, value: { counts: merged }, version: current?.version ?? null }])) return { saved: true };
+      const current = await this.db.get<{ counts: Record<string, number>; months?: Record<string, Record<string, number>> }>(path);
+      const mergedMonths = { ...current?.value.months };
+      for (const [month, values] of entries) mergedMonths[month] = mergeLocalCounts(mergedMonths[month], values as Record<string, number>);
+      if (Object.keys(mergedMonths).length > 1200) throw new FeedbackRequestError('Too many usage months', 400);
+      const value = { counts: mergeLocalCounts(current?.value.counts, counts),
+        ...(Object.keys(mergedMonths).length ? { months: mergedMonths } : {}) };
+      if (await this.db.commit([{ path, value, version: current?.version ?? null }])) return { saved: true };
     }
     throw new FeedbackRequestError('Local usage update busy; retry later', 503);
   }

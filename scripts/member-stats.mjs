@@ -593,8 +593,29 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
   `).join('');
 
   const localReports = featureStats.localReports;
+  const monthlyReports = new Map();
+  for (const report of localReports ?? []) {
+    for (const [month, counts] of Object.entries(report.months ?? {})) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !counts) continue;
+      if (!monthlyReports.has(month)) monthlyReports.set(month, []);
+      monthlyReports.get(month).push(counts);
+    }
+  }
+  const monthlyReportMarkup = [...monthlyReports.keys()].sort().reverse().map(month => {
+    const reports = monthlyReports.get(month);
+    let total = 0;
+    const rows = Object.entries(FEATURE_LABELS).map(([name, label]) => {
+      const recorded = reports.map(counts => counts[name]).filter(count => Number.isSafeInteger(count) && count > 0 && count <= 1_000_000_000);
+      const count = recorded.reduce((sum, value) => sum + value, 0);
+      total += count;
+      return `<tr><td class="py-1">${label}</td><td class="text-right">${recorded.length}</td><td class="text-right">${count.toLocaleString('ja-JP')}</td></tr>`;
+    }).join('');
+    return `<details class="mt-2 rounded border border-slate-700 p-3"><summary class="cursor-pointer">${month} ／ ${reports.length}台 ／ ${total.toLocaleString('ja-JP')}回</summary>
+      <table class="mt-2 w-full text-sm"><thead><tr class="text-left"><th>機能</th><th class="text-right">記録ありPC</th><th class="text-right">回数</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+  }).join('');
+  const legacyReports = (localReports ?? []).filter(report => Object.values(report.counts ?? {}).some(count => Number.isSafeInteger(count) && count > 0));
   const localUsageRows = Object.entries(FEATURE_LABELS).map(([name, label]) => {
-    const recordedCounts = (localReports ?? []).map(report => report.counts?.[name])
+    const recordedCounts = legacyReports.map(report => report.counts?.[name])
       .filter(count => Number.isSafeInteger(count) && count > 0 && count <= 1_000_000_000);
     return `<tr class="border-b border-slate-800"><td class="py-2">${label}</td><td class="text-right">${recordedCounts.length}</td><td class="text-right">${recordedCounts.reduce((total, count) => total + count, 0).toLocaleString('ja-JP')}</td></tr>`;
   }).join('');
@@ -739,11 +760,12 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
     <div data-dashboard-group="features" class="glass p-6 rounded-2xl shadow-xl space-y-3">
       <h2 class="text-lg font-bold">今週の機能別利用者</h2>
       <section id="local-usage-reports" class="my-4 rounded-xl border border-slate-700 p-4">
-        <h3 class="font-semibold">PCから任意提供された累計利用回数</h3>
-        <p class="mt-2 text-sm text-slate-400">集計期間はPCごとに異なります。週次・初回7日間の集計とは別に表示しています。</p>
+        <h3 class="font-semibold">PCから任意提供された利用回数</h3>
+        <p class="mt-2 text-sm text-slate-400">各月の台数は、その月を提供したPCの数です。月ごとに提供元が異なります。</p>
         ${localReports == null ? '<p>取得できませんでした。</p>' : localReports.length === 0 ? '<p>提供はまだ届いていません。</p>' : `
           <p class="mt-2 text-sm">提供元 ${localReports.length} 台</p>
-          <table class="mt-2 w-full text-sm"><thead><tr class="text-left"><th>機能</th><th class="text-right">記録ありPC</th><th class="text-right">累計回数</th></tr></thead><tbody>${localUsageRows}</tbody></table>
+          ${monthlyReportMarkup || '<p class="mt-2 text-sm">月別の提供はまだ届いていません。</p>'}
+          ${legacyReports.length ? `<h4 class="mt-4 font-semibold">月別記録開始前（提供元 ${legacyReports.length} 台）</h4><table class="mt-2 w-full text-sm"><thead><tr class="text-left"><th>機能</th><th class="text-right">記録ありPC</th><th class="text-right">累計回数</th></tr></thead><tbody>${localUsageRows}</tbody></table>` : ''}
         `}
       </section>
       <p class="text-sm text-slate-400"><span id="featureWeek">${featureStats.week}</span>（UTC）・利用人数は会員ごとに1回だけ数えます。全会員比の分母は全会員 <span id="featureTotal">${totalMembers}</span>人です。</p>

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "docs-v2/000_FEATURE_TREE.md",
-  "sourceSha256": "6cb3c0788363b2e0705aca79bcae9e5c0ff584b3833d782453e7869f4cc1d45c",
+  "sourceSha256": "f2f03ab5a73dc486caa8847bfa76c58886661068d0c0182c3af54bf292e27726",
   "families": [
     [
       "U",
@@ -437,7 +437,7 @@
           "file": "app/api/siri-send/route.test.ts"
         },
         {
-          "when": "会員API・PC内累計の手動提供",
+          "when": "会員API・PC内の月別グラフと範囲別手動提供",
           "file": "app/api/members/lib/service.test.ts"
         },
         {
@@ -445,11 +445,11 @@
           "file": "app/components/AnalyticsLoader.test.tsx"
         },
         {
-          "when": "PC内累計の表示と単発送信",
+          "when": "PC内の月別表示・グラフと選択月／全期間送信",
           "file": "app/components/MemberSettings.test.tsx"
         },
         {
-          "when": "任意提供のダッシュボード表示",
+          "when": "任意提供の月別ダッシュボード表示",
           "file": "scripts/member-stats.test.mjs"
         },
         {

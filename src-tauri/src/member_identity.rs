@@ -26,6 +26,7 @@ pub struct MemberLocal {
     #[serde(default)] analytics_subject: Option<String>,
     #[serde(default, rename="consent", skip_serializing)] legacy_consent: Option<bool>,
     #[serde(default, rename="consent_linked", skip_serializing)] legacy_consent_linked: bool,
+    #[serde(default)] local_months: BTreeMap<String, BTreeMap<String, u64>>,
     #[serde(default)] local_counts: BTreeMap<String, u64>,
     #[serde(default)] local_batch_ids: Vec<String>,
     #[serde(default)] local_reporter_id: Option<String>,
@@ -245,31 +246,51 @@ pub fn member_record_batch(state:State<'_,Mutex<AppState>>,batch_id:String,count
 fn record_local_batch(state: &mut AppState, batch_id: String, counts: BTreeMap<String, u64>, local_only: bool, weekly_only: bool, now: chrono::DateTime<Utc>) -> bool {
     let Some(member) = state.member.as_mut() else { return false; };
     if member.local_batch_ids.contains(&batch_id) { return false; }
-    if !weekly_only { add_local_counts(member, &counts); }
+    if !weekly_only { add_local_counts(member, &counts, now); }
     member.local_batch_ids.push(batch_id.clone());
     if member.local_batch_ids.len() > 512 { member.local_batch_ids.remove(0); }
     if !local_only { record_batch(state, batch_id, counts, now); }
     true
 }
-fn add_local_counts(member: &mut MemberLocal, counts: &BTreeMap<String, u64>) {
+fn add_local_counts(member: &mut MemberLocal, counts: &BTreeMap<String, u64>, now: chrono::DateTime<Utc>) {
+    let month = now.with_timezone(&chrono::Local).format("%Y-%m").to_string();
+    let monthly_counts = member.local_months.entry(month).or_default();
     for (name, count) in counts {
-        let total = member.local_counts.entry(name.clone()).or_default();
+        let total = monthly_counts.entry(name.clone()).or_default();
         *total = total.saturating_add(*count).min(1_000_000_000);
     }
 }
 
-#[tauri::command]
-pub fn member_local_usage(state: State<'_, Mutex<AppState>>) -> Result<BTreeMap<String, u64>, String> {
-    let mut g = state.lock().map_err(|_| "State unavailable")?;
-    Ok(ensure(&mut g)?.local_counts.clone())
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalUsageReport {
+    months: BTreeMap<String, BTreeMap<String, u64>>,
+    legacy: BTreeMap<String, u64>,
 }
 
 #[tauri::command]
-pub async fn member_share_local_usage(state: State<'_, Mutex<AppState>>, counts: BTreeMap<String, u64>) -> Result<(), String> {
+pub fn member_local_usage(state: State<'_, Mutex<AppState>>) -> Result<LocalUsageReport, String> {
+    let mut g = state.lock().map_err(|_| "State unavailable")?;
+    let member = ensure(&mut g)?;
+    Ok(LocalUsageReport { months: member.local_months.clone(), legacy: member.local_counts.clone() })
+}
+
+fn contains_snapshot(stored: &BTreeMap<String, u64>, counts: &BTreeMap<String, u64>) -> bool {
+    !counts.is_empty() && counts.iter().all(|(name, count)| *count > 0 && stored.get(name).is_some_and(|total| count <= total))
+}
+
+#[tauri::command]
+pub async fn member_share_local_usage(
+    state: State<'_, Mutex<AppState>>, months: BTreeMap<String, BTreeMap<String, u64>>,
+    legacy: BTreeMap<String, u64>,
+) -> Result<(), String> {
     let snapshot = {
         let mut g = state.lock().map_err(|_| "State unavailable")?;
         let member = ensure(&mut g)?;
-        if counts.is_empty() || counts.iter().any(|(name, count)| *count == 0 || !member.local_counts.get(name).is_some_and(|total| count <= total)) {
+        if (months.is_empty() && legacy.is_empty())
+            || (!legacy.is_empty() && !contains_snapshot(&member.local_counts, &legacy))
+            || months.iter().any(|(month, counts)| !member.local_months.get(month).is_some_and(|stored| contains_snapshot(stored, counts)))
+        {
             return Err("Invalid local usage snapshot".into());
         }
         if member.general_number.is_none() { return Err("Member registration is pending".into()); }
@@ -283,7 +304,7 @@ pub async fn member_share_local_usage(state: State<'_, Mutex<AppState>>, counts:
     };
     let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|_| "Cannot create member client")?;
     let response = post(&client, &endpoint()?, "local-usage", &snapshot,
-        serde_json::json!({"reporterId": snapshot.local_reporter_id, "counts": counts})).await?;
+        serde_json::json!({"reporterId": snapshot.local_reporter_id, "months": months, "counts": legacy})).await?;
     if response["saved"] != true { return Err("Usage report was not saved".into()); }
     Ok(())
 }
@@ -321,8 +342,9 @@ fn observe_current_day(member: &mut MemberLocal, now: chrono::DateTime<Utc>) {
 }
 pub(crate) fn record_launcher_store(state: &mut AppState) {
     let counts = BTreeMap::from([("launcher_store".into(), 1)]);
-    if let Some(member) = state.member.as_mut() { add_local_counts(member, &counts); }
-    record_counts(state, counts, Utc::now());
+    let now = Utc::now();
+    if let Some(member) = state.member.as_mut() { add_local_counts(member, &counts, now); }
+    record_counts(state, counts, now);
 }
 
 #[tauri::command]
@@ -669,7 +691,24 @@ mod segment_tests {
         assert!(!member.weeks.is_empty());
         assert!(clear_usage(member));
         assert!(member.weeks.is_empty());
-        assert_eq!(member.local_counts["note_edited"], 4);
+        let month = now.with_timezone(&chrono::Local).format("%Y-%m").to_string();
+        assert_eq!(member.local_months[&month]["note_edited"], 4);
+        assert!(member.local_counts.is_empty());
+    }
+
+    #[test]
+    fn local_usage_separates_months_and_preserves_undated_counts() {
+        let mut member = MemberLocal::default();
+        member.local_counts.insert("note_edited".into(), 12);
+        let counts = BTreeMap::from([("note_edited".into(), 2)]);
+        for day in ["2026-10-15T12:00:00Z", "2026-11-15T12:00:00Z"] {
+            let now = chrono::DateTime::parse_from_rfc3339(day).unwrap().with_timezone(&Utc);
+            add_local_counts(&mut member, &counts, now);
+        }
+        let decoded: MemberLocal = serde_json::from_slice(&serde_json::to_vec(&member).unwrap()).unwrap();
+        assert_eq!(decoded.local_months["2026-10"]["note_edited"], 2);
+        assert_eq!(decoded.local_months["2026-11"]["note_edited"], 2);
+        assert_eq!(decoded.local_counts["note_edited"], 12);
     }
 
     #[test]

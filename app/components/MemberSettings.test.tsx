@@ -10,24 +10,31 @@ afterEach(cleanup);
 
 it('週次報告を停止していても、表示した回数を明示操作でだけ単発送信できる', async () => {
   const counts = { note_edited: 7 };
+  const history = { months: { '2026-09': { note_edited: 4 }, '2026-11': counts }, legacy: { note_created: 2 } };
   ipc.invoke.mockImplementation(async (command: string) => {
     if (command === 'get_settings') return { analytics_consent: 'denied' };
-    if (command === 'member_local_usage') return counts;
+    if (command === 'member_local_usage') return history;
     if (command === 'member_share_local_usage') throw new Error('offline');
     return { generalNumber: 10000 };
   });
   render(<MemberSettings language="ja"/>);
   await screen.findByText('現在の設定：送信しない');
   fireEvent.click(screen.getByRole('button', { name: '現在の回数を表示する' }));
-  await screen.findByText('7');
+  await screen.findByRole('heading', { name: '月ごとの利用推移' });
+  expect(screen.getByRole('combobox', { name: '明細に表示する月' })).toHaveProperty('value', '2026-11');
+  fireEvent.change(screen.getByRole('combobox', { name: 'グラフに表示する機能' }), { target: { value: 'tag_add' } });
+  expect(screen.getByRole('list').textContent).toContain('2026年11月0');
   expect(ipc.invoke.mock.calls.some(([name]) => name === 'member_share_local_usage')).toBe(false);
-  const send = screen.getByRole('button', { name: '表示した回数を今回だけ送信する' });
+  const send = screen.getByRole('button', { name: 'この月だけ送信する' });
   fireEvent.click(send);
   await screen.findByText(/送信の完了を確認できませんでした/);
   ipc.invoke.mockResolvedValue(undefined);
   fireEvent.click(send);
   await screen.findByText('利用回数を送信しました。');
-  expect(ipc.invoke).toHaveBeenLastCalledWith('member_share_local_usage', { counts });
+  expect(ipc.invoke).toHaveBeenLastCalledWith('member_share_local_usage', { months: { '2026-11': counts }, legacy: {} });
+  fireEvent.click(screen.getByRole('button', { name: '記録済みの全期間を送信する' }));
+  await screen.findByText('利用回数を送信しました。');
+  expect(ipc.invoke).toHaveBeenLastCalledWith('member_share_local_usage', history);
   expect(screen.getByText('現在の設定：送信しない')).toBeTruthy();
 });
 it('初回と同じ設定として表示し、停止時にサーバー同期も行う',async()=>{
