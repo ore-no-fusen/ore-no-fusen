@@ -40,7 +40,7 @@ outline: deep
 | 4 | Discordサーバー | 開発者がユーザー投稿を確認し、同じ通知に返信する場所 | Discord通知メッセージ、開発者返信 |
 | 5 | Discord Webhook | Vercel APIからDiscordサーバーへ通知を投稿する入口 | Webhook URL |
 | 6 | Discord Bot | Discordサーバー上の返信をVercel APIへ取り込むために読む主体 | Bot Token |
-| 7 | Appwrite Storage | ユーザーが掲示板で明示的に添付した画像本体を保存する | 画像ファイル、所有者を示す読取・削除権限 |
+| 7 | 非公開Vercel Blob | 掲示板で明示的に添付した画像本体を30日保管する | 画像ファイル |
 | 8 | Cloudflare Worker | 作者PCを経由せず定期的に返信取り込みを起動する | ingest secret、サーバーの最終確認ID、失敗時の再試行時刻 |
 
 ---
@@ -111,7 +111,7 @@ flowchart LR
 | Vercel API | secret token 照合、Firestore保存、Discord通知、Discord返信取り込み |
 | Cloudflare Workers | 約1分ごとの返信取り込み起動、サーバー上の確認位置保存、失敗時の再試行。作者PCを経由しない |
 | Firebase / Firestore | 会話本文、開発者返信、既読状態、Discord通知との対応を永続保存 |
-| Appwrite Storage | 掲示板で明示的に選択した画像本体とファイル権限を保存する。会話本文の正本にはしない |
+| 非公開Vercel Blob | 掲示板の画像本体を30日保管する。会話本文の正本はFirestore |
 | Discord | ユーザー投稿を開発者へ知らせ、開発者が同じ通知に返信する裏側 UI |
 | 開発者 | Discordの対象通知に返信する。会員ダッシュボードではお便りを配信する |
 
@@ -192,7 +192,7 @@ feedback_conversations/{conversation_id}/messages/{message_id}
   shadow_only
 ```
 
-Blob 対応版では、PCは圧縮した画像を1枚ずつ（上限4 MiB）会話IDと秘密トークン付きで `POST /api/feedback/conversation/image` へ送る。APIは会話の所有者を確認し、環境と会話ごとに分けた非公開の Vercel Blob へ有効期限30日で保存する。送信時はAPIが保存した画像を読み、Discordへファイルとして添付する。Discord上の添付にはBlob側の保存期限は適用されない。旧版が使う Appwrite 経路は切り替え期間中に限り並行して利用する。以下の表と直接アップロード経路は旧版に適用する。
+Blob 対応版では、PCは圧縮した画像を1枚ずつ（上限4 MiB）会話IDと秘密トークン付きで `POST /api/feedback/conversation/image` へ送る。APIは会話の所有者を確認し、環境と会話ごとに分けた非公開の Vercel Blob へ有効期限30日で保存する。送信時はAPIが保存した画像を読み、Discordへファイルとして添付する。Discord上の添付にはBlob側の保存期限は適用されない。Appwriteを使う旧版の画像添付経路は終了する。旧版で画像を送る場合はBlob対応版へ更新する。以下の表と直接アップロード経路は旧方式の記録。
 
 開発者は Discord の対象通知への返信に PNG・JPEG・WebP（各4 MiB以内、最大3枚）を添付できる。本文が空でも画像があれば取り込む。APIは既存と同じ返信先・送信者の確認を行い、Discordから取得した画像を返信先の会話専用の非公開Blobに30日保存する。PCは会話IDと秘密トークンを使って画像を取得し、返信内に表示する。期限後は画像が表示できない旨を示し、返信本文は引き続き読める。
 
@@ -315,7 +315,7 @@ Gatewayの未送信走査は環境別cursorと時間予算を持ち、保留証�
 
 **画像の有無による違い**
 
-画像の有無で会話の往復方向や開発者の返信方法は変わりません。画像ありの場合、現行PC版はVercel APIを通して画像を非公開Blobへ保存し、APIが画像を検証してDiscord通知へ添付します。Appwriteへの直接アップロードは旧版向けの互換経路です。画像なしの場合は本文だけをAPIとDiscordへ送ります。現行のBlob経路では、Discordへの送信に成功した画像のIDを本文と一緒にFirestoreへ記録します。会話の本人は履歴を開き直しても、右側の吹き出しで画像を表示できます。画像は非公開Blobに保存し、30日の期限後も本文は残ります。画像IDが記録されていない過去の投稿は本文のみ表示します。開発者からの画像返信は、対応版の会話画面で表示します。
+画像の有無で会話の往復方向や開発者の返信方法は変わりません。画像ありの場合、現行PC版はVercel APIを通して画像を非公開Blobへ保存し、APIが画像を検証してDiscord通知へ添付します。Appwriteへの直接アップロードは旧方式の記録です。画像なしの場合は本文だけをAPIとDiscordへ送ります。現行のBlob経路では、Discordへの送信に成功した画像のIDを本文と一緒にFirestoreへ記録します。会話の本人は履歴を開き直しても、右側の吹き出しで画像を表示できます。画像は非公開Blobに保存し、30日の期限後も本文は残ります。画像IDが記録されていない過去の投稿は本文のみ表示します。開発者からの画像返信は、対応版の会話画面で表示します。
 
 ### 6.2 開発者からのお知らせ（配信）
 
@@ -493,7 +493,7 @@ Vercelの`VERCEL_ENV=production`の場合だけ既存の本番会話・Discord�
 | 4 | `POST /api/feedback/conversation/delete` | secret tokenを照合し、会話・メッセージ・Discord対応表を完全に削除する |
 | 5 | `POST /api/feedback/discord/ingest` | Cloudflare Workerが約1分ごとに新着Discord返信を取り込む。管理者の手動実行は障害調査用 |
 | 6 | `GET /api/feedback/discord/cron` | 廃止入口。認証後410、未認証401 |
-| 7 | `POST /api/feedback/conversation/session` | 会話を認証し、PCがAppwrite Storageへ直接画像を送るための15分JWTを発行する |
+| 7 | `POST /api/feedback/conversation/session` | 旧版の画像添付用。受付を終了しHTTP 503を返す |
 
 公開POST APIはJSON本文と各文字列の長さを検証する。`/api/feedback` と `conversation/messages` は本文32KB以内、`conversation/poll` は4KB以内、`conversation/ack` は16KB以内とする。Discord Webhookへの送信は10秒で中止し、応答待ちによるVercel実行枠の占有を防ぐ。
 
@@ -501,7 +501,7 @@ Vercelの`VERCEL_ENV=production`の場合だけ既存の本番会話・Discord�
 PC アプリは通常 JST 4:00 頃に1日1回 `conversation/poll` を呼びます。ユーザーの投稿成功後24時間は常駐中に約10分ごとに確認します。「開発者とのやりとり」を開いている間は約1分ごとに取得します。未読返信はローカルの `has_unread_developer_reply` を true にし、新しい返信IDごとに小窓を1回表示します。掲示板に表示できた返信だけ `conversation/ack` で既読化します。
 5 の `discord/ingest` はCloudflare Workerが約1分ごとに呼びます。前回確認IDはサーバーのDurable Objectに保持し、取り込みを直列化します。成功時だけ確認位置を進め、新着がなければFirestoreへはアクセスしません。失敗時は5分待って再試行し、確認位置を進めません。認証secretはWorkerのSecretsに保存します。公開HTTP要求からWorkerの取り込みを起動する経路は設けません。初回は既存APIの直近50件を確認するため、それより古い未達返信の調査は別途行います。
 6 の `discord/cron` は廃止します。CRON_SECRET認証後は410、未認証は401です。スケジュールを削除し、環境別Durable Objectが継続位置を保持するREST取込へ集約します。
-7 の `conversation/session` は画像添付時だけ呼び、Vercel APIが画像バイトを中継しない直接アップロードに使います。
+旧版が 7 の `conversation/session` を呼んだ場合は画像添付を受け付けません。本文のみの送信は引き続き利用できます。
 
 作者PCの管理者ツールは障害調査時の手動取り込みだけに使います。通常の返信配送に作者PCのsecret保存・自動取り込み設定は不要です。既存版の作者PCによる自動取り込みは移行中の互換経路であり、新しいサーバー方式の必須条件ではありません。Worker有効化を確認した後に作者PCの自動取り込みをオフにします。ユーザー側へ管理用secretを渡しません。
 
