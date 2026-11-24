@@ -17,11 +17,13 @@ export async function POST(request: Request) {
     const conversationId = boundedString(body.conversationId, 'conversationId', 100, true);
     const secretToken = boundedString(body.secretToken, 'secretToken', 200, true);
     const fileId = boundedString(body.fileId, 'fileId', 34, true);
-    if (process.env.FEEDBACK_CONVERSATION_ENABLED === 'false' || !/^r_[a-f0-9]{32}$/.test(fileId)) {
+    if (process.env.FEEDBACK_CONVERSATION_ENABLED === 'false' || !/^(r|b)_[a-f0-9]{32}$/.test(fileId)) {
       return new NextResponse(null, { status: 404, headers });
     }
     const messages = await createFeedbackConversationStore().listMessages(conversationId, secretToken);
-    if (!messages.some(message => !message.shadowOnly && message.authorType === 'developer' && message.replyImageIds?.includes(fileId))) {
+    if (!messages.some(message => !message.shadowOnly && (message.authorType === 'developer'
+      ? fileId.startsWith('r_') && message.replyImageIds?.includes(fileId)
+      : fileId.startsWith('b_') && message.sentImageIds?.includes(fileId)))) {
       return new NextResponse(null, { status: 404, headers });
     }
     const image = await readFeedbackImage(conversationId, fileId);

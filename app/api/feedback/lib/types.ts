@@ -18,6 +18,7 @@ export type FeedbackConversationMessage = {
   conversationId: string;
   authorType: ConversationMessageAuthor;
   body: string;
+  sentImageIds?: string[];
   replyImageIds?: string[];
   createdAt: string;
   discordMessageId?: string;

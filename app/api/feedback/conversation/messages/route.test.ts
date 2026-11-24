@@ -28,6 +28,7 @@ vi.mock('../../lib/appwrite-storage', async (original) => {
 });
 
 import { POST } from './route';
+import { POST as pollConversation } from '../poll/route';
 import { FeedbackImageStorageError } from '../../lib/appwrite-storage';
 
 function request(body: Record<string, unknown>) {
@@ -115,6 +116,8 @@ describe('conversation messages attachments', () => {
     expect(response.status).toBe(200);
     expect(mocks.readFeedbackImage).toHaveBeenCalledWith('conversation-a', fileId);
     const form = vi.mocked(fetch).mock.calls[0][1]?.body as FormData;
+    const poll = await pollConversation(request({ conversationId: 'conversation-a', secretToken: 'secret-a' }));
+    expect(await poll.json()).toMatchObject({ messages: [{ body: '本文', sentImageIds: [fileId] }] });
     expect(form.get('files[0]')).toMatchObject({ size: 10, type: 'image/png' });
     expect(JSON.parse(String(form.get('payload_json')))).toMatchObject({
       attachments: [{ id: 0, filename: 'image-1.png' }],

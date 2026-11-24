@@ -6,10 +6,12 @@ const mocks = vi.hoisted(() => ({ listMessages: vi.fn(), readFeedbackImage: vi.f
 vi.mock('../../lib/store', () => ({ createFeedbackConversationStore: () => mocks }));
 vi.mock('../../lib/blob-storage', () => ({ readFeedbackImage: mocks.readFeedbackImage }));
 
-it('only reads an image attached to the recipient’s visible developer reply', async () => {
-  const fileId = 'r_' + 'a'.repeat(32);
+it.each(['developer', 'user'] as const)('only reads images linked to a visible %s message in the authenticated conversation', async authorType => {
+  mocks.readFeedbackImage.mockReset();
+  const fileId = (authorType === 'developer' ? 'r_' : 'b_') + 'a'.repeat(32);
+  const message = authorType === 'developer' ? { authorType, replyImageIds: [fileId] } : { authorType, sentImageIds: [fileId] };
   mocks.listMessages.mockImplementation(async (id: string, token: string) =>
-    id === 'recipient' && token === 'correct' ? [{ authorType: 'developer', replyImageIds: [fileId] }] : []);
+    id === 'recipient' && token === 'correct' ? [message] : []);
   mocks.readFeedbackImage.mockResolvedValue({ file: new Blob(['image'], { type: 'image/png' }) });
   const request = (conversationId: string, secretToken: string) => new Request('http://localhost', {
     method: 'POST', body: JSON.stringify({ fileId, conversationId, secretToken }),
@@ -21,4 +23,6 @@ it('only reads an image attached to the recipient’s visible developer reply', 
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(await response.text()).toBe('image');
+  mocks.readFeedbackImage.mockResolvedValueOnce(null);
+  expect((await POST(request('recipient', 'correct'))).status).toBe(404);
 });

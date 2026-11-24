@@ -45,12 +45,13 @@ export type FeedbackConversationMessage = {
   messageId: string;
   authorType: 'user' | 'developer';
   body: string;
+  sentImageIds?: string[];
   replyImageIds?: string[];
   createdAt: string;
   readByUser: boolean;
 };
 
-export async function loadFeedbackReplyImage(
+export async function loadFeedbackConversationImage(
   identity: FeedbackConversationIdentity,
   fileId: string,
   signal: AbortSignal,

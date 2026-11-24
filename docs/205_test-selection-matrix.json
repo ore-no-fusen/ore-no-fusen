@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "docs-v2/000_FEATURE_TREE.md",
-  "sourceSha256": "3f57a4bf1bb318f4e537a04c8cae1e568cdae7863e0e47e664070b3e9a4881b7",
+  "sourceSha256": "ae0584c20f68fe8c0aec8174eaf6fab4ec9305eda2a066f7230ea3036e77acba",
   "families": [
     [
       "U",
@@ -479,7 +479,7 @@
       ],
       "extra": [
         {
-          "when": "お便りの画面とAPIをまたぐ動線を変更",
+          "when": "お便りの画面とAPIをまたぐ動線・送信済み画像の表示を変更",
           "file": "e2e/developer-conversation.spec.ts"
         }
       ],

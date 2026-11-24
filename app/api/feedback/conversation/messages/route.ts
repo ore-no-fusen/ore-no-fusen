@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     });
     const conversation = await store.getConversation(conversationId);
     const verifiedFileIds: string[] = [];
-    const blobImages: NonNullable<Awaited<ReturnType<typeof readFeedbackImage>>>[] = [];
+    const blobImages: ({ fileId: string } & NonNullable<Awaited<ReturnType<typeof readFeedbackImage>>>)[] = [];
     let discordImageUrls: string[] = [];
     let imagesOmitted = false;
     try {
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
         if (BLOB_IMAGE_ID.test(fileId)) {
           const image = await readFeedbackImage(conversationId, fileId);
           if (!image) throw new FeedbackRequestError('Image not found', 404);
-          blobImages.push(image);
+          blobImages.push({ fileId, ...image });
           continue;
         }
         if (!conversation?.appwriteUserId) throw new FeedbackRequestError('Image not found', 404);
@@ -187,6 +187,7 @@ export async function POST(req: Request) {
       conversationId,
       authorType: 'user',
       body: content,
+      ...(blobImages.length ? { sentImageIds: blobImages.map(image => image.fileId) } : {}),
       createdAt: now,
       readByUser: true,
       shadowOnly: false,

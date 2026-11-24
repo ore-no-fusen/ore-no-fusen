@@ -1,12 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { mockTauriAPI } from './mock-tauri';
 
-test('開発者からの画像だけの返信を会話に表示する', async ({ page }, testInfo) => {
+test('送信済み画像と開発者からの画像だけの返信を会話に表示する', async ({ page }, testInfo) => {
   await mockTauriAPI(page);
   const fileId = 'r_' + 'a'.repeat(32);
+  const sentImageId = 'b_' + 'b'.repeat(32);
   await page.route('**/conversation/poll', route => route.fulfill({ json: { messages: [{
     messageId: 'developer-image', authorType: 'developer', body: '',
     replyImageIds: [fileId], createdAt: '2026-11-23T00:00:00Z', readByUser: true,
+  }, {
+    messageId: 'user-image', authorType: 'user', body: '画像付きお便り',
+    sentImageIds: [sentImageId], createdAt: '2026-11-22T23:59:00Z', readByUser: true,
   }] } }));
   await page.goto('/');
   const png = await page.evaluate(() => {
@@ -23,7 +27,8 @@ test('開発者からの画像だけの返信を会話に表示する', async ({
   });
   await page.route('**/conversation/reply-image', route => {
     const body = route.request().postDataJSON();
-    expect(body).toMatchObject({ fileId, conversationId: expect.any(String), secretToken: expect.any(String) });
+    expect([fileId, sentImageId]).toContain(body.fileId);
+    expect(body).toMatchObject({ conversationId: expect.any(String), secretToken: expect.any(String) });
     return route.fulfill({ contentType: 'image/png', body: Buffer.from(png, 'base64') });
   });
   await page.waitForFunction(() => (window as any).__MOCK_HAS_LISTENER__('fusen:open_settings'));
@@ -31,7 +36,10 @@ test('開発者からの画像だけの返信を会話に表示する', async ({
   const image = page.getByRole('img', { name: '開発者からの画像' });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(480);
-  await page.locator('[data-conversation-message="developer-image"]').screenshot({ path: testInfo.outputPath('discord-reply.png') });
+  const sent = page.locator('[data-conversation-message="user-image"]');
+  await expect(sent.getByText('画像付きお便り')).toBeVisible();
+  await expect(sent.getByRole('img', { name: '送信した画像' })).toBeVisible();
+  await sent.screenshot({ path: testInfo.outputPath('sent-feedback.png') });
 });
 
 test('画像の準備が失敗しても本文を送信し画像未送信を知らせる', async ({ page }) => {

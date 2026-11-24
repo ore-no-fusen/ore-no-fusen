@@ -59,7 +59,7 @@ import {
 } from "@/app/utils/crystalFormatEditor"
 import {
     ackFeedbackConversationMessages,
-    loadFeedbackReplyImage,
+    loadFeedbackConversationImage,
     getFeedbackAppVersion,
     linkFeedbackMember,
     markFeedbackConversationActive,
@@ -2691,14 +2691,15 @@ function FeedbackSection({ t, language }: { t: (key: any) => string; language: L
 type BoardMessage = {
     messageId: string;
     authorType: 'user' | 'developer';
+    sentImageIds?: string[];
     replyImageIds?: string[];
     body: string;
     createdAt: string;
     readByUser: boolean;
 };
 
-function ConversationReplyImage({ fileId, identity, isEnglish }: {
-    fileId: string; identity: { conversationId: string; secretToken: string }; isEnglish: boolean
+function ConversationImage({ fileId, identity, isEnglish, sentByUser }: {
+    fileId: string; identity: { conversationId: string; secretToken: string }; isEnglish: boolean; sentByUser: boolean
 }) {
     const { conversationId, secretToken } = identity
     const [source, setSource] = useState<string | null>(null)
@@ -2708,7 +2709,7 @@ function ConversationReplyImage({ fileId, identity, isEnglish }: {
         let objectUrl: string | undefined
         setSource(null)
         setFailed(false)
-        loadFeedbackReplyImage({ conversationId, secretToken }, fileId, controller.signal).then(blob => {
+        loadFeedbackConversationImage({ conversationId, secretToken }, fileId, controller.signal).then(blob => {
             if (controller.signal.aborted) return
             objectUrl = URL.createObjectURL(blob)
             setSource(objectUrl)
@@ -2720,9 +2721,11 @@ function ConversationReplyImage({ fileId, identity, isEnglish }: {
             if (objectUrl) URL.revokeObjectURL(objectUrl)
         }
     }, [conversationId, secretToken, fileId])
-    if (failed) return <p className="text-xs text-gray-500">{isEnglish ? 'Image unavailable' : '画像を表示できません'}</p>
+    if (failed) return <p className={`text-xs ${sentByUser ? 'text-gray-300' : 'text-gray-500'}`}>{isEnglish ? 'Image unavailable' : '画像を表示できません'}</p>
     if (!source) return null
-    const alt = isEnglish ? 'Image from the developer' : '開発者からの画像'
+    const alt = sentByUser
+        ? (isEnglish ? 'Image you sent' : '送信した画像')
+        : (isEnglish ? 'Image from the developer' : '開発者からの画像')
     // The object URL is fetched with the recipient's conversation credentials.
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={source} alt={alt} className="mt-2 max-h-80 max-w-full rounded object-contain" />
@@ -2745,8 +2748,8 @@ function ConversationMessageBubble({ message, isEnglish, identity, inThread = fa
                     {inThread ? (isEnglish ? '↳ Reply to this letter' : '↳ このお便りへの返信') : `↳ お便り「${reply.title}」への返信`}
                 </div>}
                 <div className="whitespace-pre-wrap break-words">{reply ? reply.reply : message.body}</div>
-                {message.authorType === 'developer' && message.replyImageIds?.map(fileId =>
-                    <ConversationReplyImage key={fileId} fileId={fileId} identity={identity} isEnglish={isEnglish} />
+                {(message.authorType === 'user' ? message.sentImageIds : message.replyImageIds)?.map(fileId =>
+                    <ConversationImage key={fileId} fileId={fileId} identity={identity} isEnglish={isEnglish} sentByUser={message.authorType === 'user'} />
                 )}
                 {!Number.isNaN(date.getTime()) && <time className={`mt-1 block text-right text-xs ${message.authorType === 'user' ? 'text-gray-300' : 'text-gray-500'}`}>
                     {date.toLocaleString(isEnglish ? 'en-US' : 'ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}

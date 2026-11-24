@@ -155,7 +155,7 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |PCとWebの共有：共有順序を変更|[shared-launcher-order.spec.ts](../e2e/shared-launcher-order.spec.ts)|
 |認証・通信失敗・再送：認証の画面復帰を変更|[shared-web-auth.spec.ts](../e2e/shared-web-auth.spec.ts)|
 |認証・通信失敗・再送：共通の通信締切を変更|[network-deadline.test.mjs](../scripts/network-deadline.test.mjs)|
-|外部サービス・API：お便りの画面とAPIをまたぐ動線を変更|[developer-conversation.spec.ts](../e2e/developer-conversation.spec.ts)|
+|外部サービス・API：お便りの画面とAPIをまたぐ動線・送信済み画像の表示を変更|[developer-conversation.spec.ts](../e2e/developer-conversation.spec.ts)|
 
 |中項目|範囲・除外・自動で確認できないこと|
 |---|---|
