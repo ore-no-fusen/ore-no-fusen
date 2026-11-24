@@ -9,17 +9,6 @@ import { ANALYTICS_CONSENT_RECONFIRMATION_VERSION } from '../utils/analyticsCons
 
 type MemberView = { generalNumber: number | null; analyticsSubject: string | null; environment: string; partnerStars?: number; consentPromptState?: string };
 type UsageSettings = { analytics_consent?: 'granted' | 'denied'; analytics_consent_reconfirmation_version?: number; [key: string]: unknown };
-const LOCAL_FEATURES = [
-  ['note_created', '付箋の作成', 'Create note'], ['note_edited', '付箋の編集', 'Edit note'],
-  ['tag_add', 'タグの追加', 'Add tag'], ['alarm_set', 'アラームの設定', 'Set alarm'],
-  ['iphone_send', 'iPhoneへ送信', 'Send to iPhone'], ['iphone_receive', 'iPhoneから受信', 'Receive from iPhone'],
-  ['search_open', '検索画面を開く', 'Open search'], ['note_duplicate', '付箋の複製', 'Duplicate note'],
-  ['note_archive', 'フォルダーへしまう', 'Move to folder'], ['launcher_store', 'ランチャーへしまう', 'Store in launcher'],
-  ['outline_toggle', '付箋の折りたたみ', 'Fold note'], ['image_attach', '画像の添付', 'Attach image'],
-  ['web_sync', 'Webと同期', 'Sync with Web'], ['note_read', '付箋の閲覧確認', 'Note viewing'],
-  ['web_guide_open', 'Web連携の入口を開く', 'Open Web setup'],
-];
-
 const PARTNER_RANKS = [
   { min: 1, stars: 1, ja: '改善パートナー', en: 'Improvement Partner' },
   { min: 4, stars: 2, ja: '継続パートナー', en: 'Continuing Partner' },
@@ -75,7 +64,7 @@ export default function MemberSettings({ language }: { language: string }) {
       <button disabled={busy || !view} onClick={() => void consent(true)} className="rounded border px-3 py-2">{en ? 'Help improve' : '改善に協力する'}</button>
       <button disabled={busy || !view} onClick={() => void consent(false)} className="rounded border px-3 py-2">{en ? 'Do not send / stop' : '送信しない・停止する'}</button>
     </div>
-    <LocalUsage en={en} registered={Boolean(view?.generalNumber)} features={LOCAL_FEATURES} />
+    <LocalUsage en={en} registered={Boolean(view?.generalNumber)} />
     {error && <p role="status" className="mt-3 text-sm text-amber-800">{en ? 'Member data could not be read or synchronized. Please retry when online.' : '会員情報の読み込み、またはサーバーとの同期ができませんでした。通信可能な状態で再確認してください。'}</p>}
   </section>;
 }

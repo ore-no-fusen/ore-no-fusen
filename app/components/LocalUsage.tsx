@@ -4,14 +4,14 @@ import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { flushMemberFeatureQueue } from '../utils/memberUsageQueue';
 import MonthlyUsageChart from './MonthlyUsageChart';
+import { usageConcepts } from './usageConcepts';
 
 type Counts = Record<string, number>;
 type Report = { months: Record<string, Counts>; legacy: Counts };
 
-export default function LocalUsage({ en, registered, features }: {
+export default function LocalUsage({ en, registered }: {
   en: boolean;
   registered: boolean;
-  features: string[][];
 }) {
   const [report, setReport] = useState<Report>();
   const [month, setMonth] = useState('');
@@ -63,7 +63,7 @@ export default function LocalUsage({ en, registered, features }: {
       : 'このPCの時刻に合わせて、機能ごとの回数を月別に記録します。開発者への送信は任意です。'}</p>
     <button disabled={busy} onClick={() => void load()} className="mt-3 rounded border px-3 py-2 text-sm">{en ? 'Show current counts' : '現在の回数を表示する'}</button>
     {report && !counts && <p className="mt-3 text-sm">{en ? 'No usage recorded yet.' : '利用回数はまだ記録されていません。'}</p>}
-    {report && months.length > 0 && <MonthlyUsageChart en={en} counts={report.months} features={features} />}
+    {report && months.length > 0 && <MonthlyUsageChart en={en} counts={report.months} />}
     {counts && <div className="mt-4">
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
         {en ? 'Period shown in table' : '明細に表示する月'}
@@ -72,12 +72,15 @@ export default function LocalUsage({ en, registered, features }: {
           {hasLegacy && <option value="legacy">{en ? 'Before monthly tracking' : '月別記録開始前'}</option>}
         </select>
       </label>
-      <table className="mt-3 w-full text-sm"><tbody>
-        {features.map(([id, ja, english]) => <tr key={id}>
-          <th scope="row" className="py-0.5 text-left font-normal">{en ? english : ja}</th>
-          <td className="text-right tabular-nums">{(counts[id] ?? 0).toLocaleString(locale)}</td>
-        </tr>)}
-      </tbody></table>
+      <table className="mt-3 w-full text-sm">
+        {usageConcepts.map((group, index) => <tbody key={group.ja}>
+          <tr><th colSpan={2} scope="rowgroup" className="border-b border-slate-200 py-2 text-left">{index + 1}　{en ? group.en : group.ja}</th></tr>
+          {group.features.map(([number, id, ja, english]) => <tr key={id}>
+            <th scope="row" className="py-0.5 text-left font-normal"><span className="mr-2 tabular-nums text-slate-500">{number}</span>{en ? english : ja}</th>
+            <td className="text-right tabular-nums">{(counts[id] ?? 0).toLocaleString(locale)}</td>
+          </tr>)}
+        </tbody>)}
+      </table>
       <p className="mt-3 text-sm">{en
         ? 'Sharing sends the month, feature names and counts. This does not change your weekly sharing setting.'
         : '送る内容は月・機能名・回数です。週次報告の設定はそのままです。'}</p>

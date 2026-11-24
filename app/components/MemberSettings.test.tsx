@@ -28,6 +28,10 @@ it('週次報告を停止していても、表示した回数を明示操作で�
   expect(editLine?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
   expect(editLine?.getAttribute('stroke')).not.toBe(tagLine?.getAttribute('stroke'));
   expect(chart.textContent).toContain('26/10');
+  for (const name of ['すぐ書ける', '強調できる', 'そこにある']) {
+    expect(screen.getByRole('group', { name: new RegExp(name) })).toBeTruthy();
+  }
+  expect(screen.getByRole('rowheader', { name: /3-02.*検索画面を開く/ })).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'タグの追加' }));
   expect(chart.querySelector('[data-feature=tag_add]')).toBeNull();
   expect(chart.querySelector('[data-feature=note_edited]')).toBeTruthy();

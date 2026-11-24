@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "docs-v2/000_FEATURE_TREE.md",
-  "sourceSha256": "ae0584c20f68fe8c0aec8174eaf6fab4ec9305eda2a066f7230ea3036e77acba",
+  "sourceSha256": "2e3962f7a896a9b53e247f205517cc62d1e015bc079f05acc5d2d5548c256f89",
   "families": [
     [
       "U",
@@ -437,7 +437,7 @@
           "file": "app/api/siri-send/route.test.ts"
         },
         {
-          "when": "会員API・PC内の月別折れ線と範囲別手動提供",
+          "when": "会員API・PC内の月別折れ線と3分類・範囲別手動提供",
           "file": "app/api/members/lib/service.test.ts"
         },
         {
@@ -445,7 +445,7 @@
           "file": "app/components/AnalyticsLoader.test.tsx"
         },
         {
-          "when": "PC内の月別折れ線・凡例切替と選択月／全期間送信",
+          "when": "PC内の月別折れ線・3分類と番号の凡例・選択月／全期間送信",
           "file": "app/components/MemberSettings.test.tsx"
         },
         {

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { usageConcepts } from './usageConcepts';
 
 const COLORS = [
   '#0369a1', '#b91c1c', '#047857', '#7e22ce', '#b45309',
@@ -16,17 +17,18 @@ function recentMonths(keys: string[]) {
   }).filter(month => month >= sorted[0]);
 }
 
-export default function MonthlyUsageChart({ en, counts, features }: {
+export default function MonthlyUsageChart({ en, counts }: {
   en: boolean;
   counts: Record<string, Record<string, number>>;
-  features: string[][];
 }) {
   const [enabled, setEnabled] = useState<string[]>();
   const locale = en ? 'en' : 'ja';
   const months = recentMonths(Object.keys(counts));
-  const series = features.map(([id, ja, english], index) => {
+  const numberedFeatures = usageConcepts.flatMap((group, groupIndex) =>
+    group.features.map(([number, id, ja, english]) => ({ number, id, ja, english, groupIndex })));
+  const series = numberedFeatures.map(({ number, id, ja, english, groupIndex }, index) => {
     const values = months.map(month => counts[month] ? counts[month][id] ?? 0 : null);
-    return { id, label: en ? english : ja, color: COLORS[index], values, total: values.reduce<number>((sum, value) => sum + (value ?? 0), 0) };
+    return { number, id, groupIndex, label: en ? english : ja, color: COLORS[index], values, total: values.reduce<number>((sum, value) => sum + (value ?? 0), 0) };
   });
   const selected = enabled ?? [...series].filter(item => item.total > 0).sort((a, b) => b.total - a.total).slice(0, 4).map(item => item.id);
   const visible = series.filter(item => selected.includes(item.id));
@@ -61,7 +63,7 @@ export default function MonthlyUsageChart({ en, counts, features }: {
           return <g key={item.id} data-feature={item.id}>
             <path d={path} fill="none" stroke={item.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
             {item.values.map((value, index) => value !== null && <circle key={months[index]} cx={x(index)} cy={y(value)} r="4" fill={item.color} stroke="white" strokeWidth="1">
-              <title>{`${months[index]} · ${item.label} · ${value.toLocaleString(locale)}`}</title>
+              <title>{`${months[index]} · ${item.number} ${item.label} · ${value.toLocaleString(locale)}`}</title>
             </circle>)}
           </g>;
         })}
@@ -69,15 +71,21 @@ export default function MonthlyUsageChart({ en, counts, features }: {
     </div>
     <fieldset className="mt-2">
       <legend className="text-sm font-medium">{en ? 'Features on the chart' : 'グラフに表示する機能'}</legend>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {series.map(item => {
-          const checked = selected.includes(item.id);
-          return <label key={item.id} className={`flex cursor-pointer items-center gap-2 rounded border px-2 py-1 text-xs ${checked ? 'bg-white' : 'bg-slate-50 text-slate-600'}`}>
-            <input type="checkbox" checked={checked} onChange={() => setEnabled(checked ? selected.filter(id => id !== item.id) : [...selected, item.id])} />
-            <span aria-hidden="true" className="h-1 w-4 rounded" style={{ backgroundColor: item.color }} />
-            {item.label}
-          </label>;
-        })}
+      <div className="mt-2 grid gap-3 lg:grid-cols-3">
+        {usageConcepts.map((group, index) => <fieldset key={group.ja} className="rounded-lg border border-slate-200 p-2.5">
+          <legend className="px-1 text-sm font-semibold">{index + 1}　{en ? group.en : group.ja}</legend>
+          <div className="flex flex-wrap gap-2">
+            {series.filter(item => item.groupIndex === index).map(item => {
+              const checked = selected.includes(item.id);
+              return <label key={item.id} className={`flex cursor-pointer items-center gap-2 rounded border px-2 py-1 text-xs ${checked ? 'bg-white' : 'bg-slate-50 text-slate-600'}`}>
+                <input type="checkbox" checked={checked} onChange={() => setEnabled(checked ? selected.filter(id => id !== item.id) : [...selected, item.id])} />
+                <span aria-hidden="true" className="h-1 w-4 rounded" style={{ backgroundColor: item.color }} />
+                <span aria-hidden="true" className="tabular-nums text-slate-500">{item.number}</span>
+                {item.label}
+              </label>;
+            })}
+          </div>
+        </fieldset>)}
       </div>
     </fieldset>
   </section>;
