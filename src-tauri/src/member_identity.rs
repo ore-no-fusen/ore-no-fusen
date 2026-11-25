@@ -7,7 +7,10 @@ use tauri::{Emitter, State};
 use crate::state::AppState;
 
 const FEATURES: &[&str] = &["note_created", "note_edited", "tag_add", "alarm_set", "iphone_send", "iphone_receive", "search_open", "note_duplicate", "note_archive", "launcher_store", "outline_toggle", "image_attach", "web_sync", "note_read", "web_guide_open"];
-const LOCAL_ONLY_FEATURES: &[&str] = &["note_pin", "window_fold", "notes_import", "manual_backup"];
+const LOCAL_ONLY_FEATURES: &[&str] = &[
+    "note_pin", "window_fold", "notes_import", "manual_backup",
+    "note_opacity", "markdown_save", "filename_follow", "monthly_backup", "settings_open",
+];
 
 fn valid_batch_feature(name: &str, local_only: bool) -> bool {
     FEATURES.contains(&name) || (local_only && LOCAL_ONLY_FEATURES.contains(&name))

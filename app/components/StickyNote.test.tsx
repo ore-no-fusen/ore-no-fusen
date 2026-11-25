@@ -282,7 +282,9 @@ describe('StickyNote Component', () => {
         await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('fusen_save_note', expect.objectContaining({
             body: 'ピン留め本文', frontmatterRaw: expect.stringContaining('alwaysOnTop: ' + !pin),
         })));
-        await waitFor(() => expect(trackLocalUsage).toHaveBeenCalledExactlyOnceWith('note_pin'));
+        await waitFor(() => {
+            expect(vi.mocked(trackLocalUsage).mock.calls.filter(([feature]) => feature === 'note_pin')).toHaveLength(1);
+        });
     });
 
     it('製品のピン操作：保存に失敗したら表示とOSの最前面設定を元へ戻す', async () => {

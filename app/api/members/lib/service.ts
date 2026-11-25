@@ -8,7 +8,10 @@ type UsageFeatureCount = {count:number;activeDays:string[];lastUsedDay:string;fi
 type UsageHistoryWeek = { week: string; schema: number; appVersion: string; features: Record<string,UsageFeatureCount>; days: Record<string,{observedAt?:string|null;observedThrough?:string|null;supportedFeatures?:string[];features:Record<string,UsageFeatureCount>}>; measurementStartedAt?: string|null; supportedFeatures: string[] };
 
 const featureNames = new Set(['note_created', 'note_edited', 'tag_add', 'alarm_set', 'iphone_send', 'iphone_receive', 'search_open', 'note_duplicate', 'note_archive', 'launcher_store', 'outline_toggle', 'image_attach', 'web_sync', 'note_read', 'web_guide_open']);
-const localOnlyFeatureNames = new Set(['note_pin', 'window_fold', 'notes_import', 'manual_backup']);
+const localOnlyFeatureNames = new Set([
+  'note_pin', 'window_fold', 'notes_import', 'manual_backup',
+  'note_opacity', 'markdown_save', 'filename_follow', 'monthly_backup', 'settings_open',
+]);
 
 function validLocalCounts(value: unknown): value is Record<string, number> {
   return !!value && typeof value === 'object' && !Array.isArray(value)

@@ -45,6 +45,11 @@ const LOCAL_FEATURE_LABELS = {
   window_fold: '付箋全体の折りたたみ',
   notes_import: 'インポート',
   manual_backup: '手動バックアップ',
+  note_opacity: '透明度を変更',
+  markdown_save: 'Markdownファイル保存',
+  filename_follow: 'ファイル名の本文連動',
+  monthly_backup: '月次安全バックアップ',
+  settings_open: '設定画面を開く',
 };
 
 function isoWeek(date = new Date()) {

@@ -36,6 +36,7 @@ import ErrorBoundary from './components/ErrorBoundary'; // [NEW] エラー境界
 import { useUpdateCheck } from './hooks/useUpdateCheck';
 import { isStoreMigrationBridgeVersion } from './utils/storeMigration';
 import { trackEvent } from './utils/analytics';
+import { trackLocalUsage } from './utils/localUsageFeatures';
 import { useMainWindowResizePolicy, calcSettingsWindowSize } from './hooks/useMainWindowResizePolicy';
 import { useFeedbackConversationUnreadCheck } from './hooks/useFeedbackConversationUnreadCheck';
 import { shouldShowAnalyticsConsentPrompt, useAnalyticsConsentPromptPostponed, useAnalyticsConsentPromptEligibility } from './hooks/useAnalyticsConsentPrompt';
@@ -1276,6 +1277,7 @@ function OrchestratorContent() {
         const win = getCurrentWindow();
         await win.setFocus();
         console.log('[MAIN_WINDOW_DEBUG] Settings window shown');
+        trackLocalUsage('settings_open');
       } catch (e) {
         console.warn('[open_settings] Window show failed:', e);
       }
@@ -2287,6 +2289,7 @@ function OrchestratorContent() {
         onConfirm={async () => {
           try {
             const record = await invoke<BackupRecord>('fusen_run_monthly_backup');
+            if (record.file_count > 0) trackLocalUsage('monthly_backup');
             const latestSettings = await invoke<{ monthly_backup_next_prompt?: string }>('get_settings');
             setMonthlyBackupResult({ status: 'success', record, nextPromptAt: latestSettings.monthly_backup_next_prompt });
           } catch (e) {

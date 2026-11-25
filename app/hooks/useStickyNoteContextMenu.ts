@@ -21,6 +21,7 @@ import { STICKY_ACTION_SYMBOLS } from '@/app/utils/stickyActionSymbols';
 import { NOTE_COLORS, NOTE_FONT_SIZES } from '@/app/utils/noteAppearance';
 import { formatNewNoteTriggerLabel } from '@/app/utils/newNoteTriggerLabel';
 import { trackEvent } from '@/app/utils/analytics';
+import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
 
 export async function saveBeforeDuplicate(
     getSnapshot: () => { body: string; frontmatter: string },
@@ -298,6 +299,7 @@ export function useStickyNoteContextMenu({
                 opacity,
             });
             updateFrontmatter('opacity', opacity);
+            trackLocalUsage('note_opacity');
         } catch (e) {
             console.error('Failed to change opacity:', e);
             alert(language === 'en'

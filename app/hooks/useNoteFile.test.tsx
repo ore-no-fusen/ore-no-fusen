@@ -1,11 +1,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNoteFile } from './useNoteFile';
+import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
 const { save, read } = vi.hoisted(() => ({save:vi.fn(),read:vi.fn()}));
 vi.mock('@/app/api/notes',()=>({readNote:read,saveNote:save}));
 vi.mock('@sentry/nextjs',()=>({captureMessage:vi.fn()}));
 vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
-beforeEach(()=>{save.mockReset();read.mockReset();vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(console,'error').mockImplementation(()=>{});});
+vi.mock('@/app/utils/localUsageFeatures',()=>({trackLocalUsage:vi.fn()}));
+beforeEach(()=>{save.mockReset();read.mockReset();vi.mocked(trackLocalUsage).mockClear();vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(console,'error').mockImplementation(()=>{});});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 describe('save completion for feature usage',()=>{
   it('returns false without writing when an existing note has not loaded',async()=>{
@@ -13,6 +15,7 @@ describe('save completion for feature usage',()=>{
     let saved: boolean | undefined;
     await act(async()=>{saved=await result.current.saveNoteContent('body','---\n---',false);});
     expect(saved).toBe(false);expect(save).not.toHaveBeenCalled();
+    expect(trackLocalUsage).not.toHaveBeenCalled();
   });
   it('returns true only after the actual write succeeds and propagates write failure',async()=>{
     const {result}=renderHook(()=>useNoteFile({path:'C:/notes/a.md',isNew:true}));
@@ -22,6 +25,7 @@ describe('save completion for feature usage',()=>{
     expect(saved).toBe(true);
     save.mockRejectedValue(new Error('write failed'));
     await expect(result.current.saveNoteContent('changed','---\n---',false)).rejects.toThrow('write failed');
+    expect(trackLocalUsage).toHaveBeenCalledExactlyOnceWith('markdown_save');
   });
 });
 
@@ -73,6 +77,7 @@ describe('reload after a new PC note is renamed',()=>{
     expect(save).toHaveBeenCalledTimes(1);
     await act(async()=>{finishFirst('C:/notes/ぶっちゃん.md');await Promise.all([first,second]);});
     expect(save.mock.calls.map(call=>call[0])).toEqual(['C:/notes/画像.md','C:/notes/ぶっちゃん.md']);
+    expect(vi.mocked(trackLocalUsage).mock.calls).toEqual([['markdown_save'], ['filename_follow'], ['markdown_save']]);
     expect(result.current.content).toContain('追記');
   });
 
