@@ -137,7 +137,7 @@
     "sourceSection": "要求1-4　ファイル名を考えたくない",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "filename_follow",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -346,7 +346,7 @@
     "sourceSection": "要求2-5　付箋そのものを目立たせたい（他の窓に埋もれたくない）",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "note_opacity",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -533,7 +533,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "markdown_save",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -566,7 +566,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "monthly_backup",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -676,7 +676,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "settings_open",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true

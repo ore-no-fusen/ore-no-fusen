@@ -203,7 +203,7 @@
           "file": "lib/settings-store.test.ts"
         },
         {
-          "when": "画面の保存呼出",
+          "when": "画面の保存呼出と成功時の利用記録",
           "file": "app/hooks/useNoteFile.test.tsx"
         }
       ],

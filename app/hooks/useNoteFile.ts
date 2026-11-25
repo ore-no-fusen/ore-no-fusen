@@ -12,6 +12,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { invoke } from '@tauri-apps/api/core';
 import { readNote, saveNote, Note, NoteMeta } from '@/app/api/notes';
+import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
 import { splitFrontMatter, updateFrontmatterValue, removeFrontmatterKey } from '@/app/utils/splitFrontMatter';
 import { pathsEqual } from '@/app/utils/pathUtils';
 
@@ -234,11 +235,13 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
 
         try {
             const newPath = await saveNote(currentPath, body, frontmatter, allowRename);
+            trackLocalUsage('markdown_save');
             // Commit before React renders or another queued save starts.
             pathRef.current = newPath;
 
             // パスが変更された場合（リネーム）
             if (!pathsEqual(newPath, currentPath)) {
+                if (allowRename) trackLocalUsage('filename_follow');
                 isRenamingRef.current = true;
 
                 if (onPathChange) {

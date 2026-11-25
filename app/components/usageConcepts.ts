@@ -5,12 +5,15 @@ export const usageConcepts = [
     ['1-03', 'note_duplicate', '付箋の複製', 'Duplicate note'],
     ['1-04', 'image_attach', '画像の添付', 'Attach image'],
     ['1-05', 'notes_import', 'インポート', 'Import notes'],
+    ['1-06', 'markdown_save', 'Markdownファイル保存', 'Save Markdown file'],
+    ['1-07', 'filename_follow', 'ファイル名の本文連動', 'Rename file from note content'],
   ] },
   { ja: '強調できる', en: 'Easy to emphasize', features: [
     ['2-01', 'outline_toggle', '本文の折りたたみ', 'Fold note outline'],
     ['2-02', 'alarm_set', 'アラームの設定', 'Set alarm'],
     ['2-03', 'window_fold', '付箋全体の折りたたみ', 'Fold note window'],
     ['2-04', 'note_pin', '最前面に固定', 'Pin note on top'],
+    ['2-05', 'note_opacity', '透明度を変更', 'Change opacity'],
   ] },
   { ja: 'そこにある', en: 'Always at hand', features: [
     ['3-01', 'note_read', '付箋の閲覧確認', 'Note viewing'],
@@ -23,5 +26,7 @@ export const usageConcepts = [
     ['3-08', 'web_sync', 'Webと同期', 'Sync with Web'],
     ['3-09', 'web_guide_open', 'Web連携の入口を開く', 'Open Web setup'],
     ['3-10', 'manual_backup', '手動バックアップ', 'Manual backup'],
+    ['3-11', 'monthly_backup', '月次安全バックアップ', 'Monthly safety backup'],
+    ['3-12', 'settings_open', '設定画面を開く', 'Open settings'],
   ] },
 ] as const;
