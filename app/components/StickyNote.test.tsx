@@ -13,6 +13,9 @@ import { describe, it, expect, vi, beforeEach, afterEach, assert } from 'vitest'
 import { emit as emitEvent } from '@tauri-apps/api/event';
 import StickyNote from './StickyNote';
 import { MenuItem } from '@tauri-apps/api/menu';
+import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
+
+vi.mock('@/app/utils/localUsageFeatures', () => ({ trackLocalUsage: vi.fn() }));
 
 const { mockArchiveMenuPopup, mockEventHandlers, mockPlatformEmit, mockCloseHandlers } = vi.hoisted(() => ({
     mockArchiveMenuPopup: vi.fn(),
@@ -268,6 +271,7 @@ describe('StickyNote Component', () => {
     });
 
     it.each([false, true])('製品のピン操作：元の設定%sを反転しOS呼出と本文を保持した保存につなぐ', async (pin) => {
+        vi.mocked(trackLocalUsage).mockClear();
         useStoredBody('ピン留め本文', pin);
         render(<StickyNote />);
         await screen.findByText('ピン留め本文');
@@ -278,9 +282,11 @@ describe('StickyNote Component', () => {
         await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('fusen_save_note', expect.objectContaining({
             body: 'ピン留め本文', frontmatterRaw: expect.stringContaining('alwaysOnTop: ' + !pin),
         })));
+        await waitFor(() => expect(trackLocalUsage).toHaveBeenCalledExactlyOnceWith('note_pin'));
     });
 
     it('製品のピン操作：保存に失敗したら表示とOSの最前面設定を元へ戻す', async () => {
+        vi.mocked(trackLocalUsage).mockClear();
         useStoredBody('保存失敗でも残す本文');
         const normal = mockInvoke.getMockImplementation()!;
         mockInvoke.mockImplementation((command, args) => command === 'fusen_save_note'
@@ -298,6 +304,7 @@ describe('StickyNote Component', () => {
                 expect(states).toEqual([true, false]);
             });
             expect(screen.getByText('保存失敗でも残す本文')).toBeTruthy();
+            expect(trackLocalUsage).not.toHaveBeenCalled();
         } finally { log.mockRestore(); }
     });
 

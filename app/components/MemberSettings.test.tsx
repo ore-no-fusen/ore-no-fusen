@@ -9,7 +9,7 @@ beforeEach(()=>{ipc.handlers.clear();ipc.invoke.mockReset();ipc.invoke.mockImple
 afterEach(cleanup);
 
 it('週次報告を停止していても、表示した回数を明示操作でだけ単発送信できる', async () => {
-  const counts = { note_edited: 7 };
+  const counts = { note_edited: 7, note_pin: 1 };
   const history = { months: { '2026-09': { note_edited: 4, tag_add: 2 }, '2026-11': counts }, legacy: { note_created: 2 } };
   ipc.invoke.mockImplementation(async (command: string) => {
     if (command === 'get_settings') return { analytics_consent: 'denied' };
@@ -23,6 +23,10 @@ it('週次報告を停止していても、表示した回数を明示操作で�
   await screen.findByRole('heading', { name: '月ごとの利用推移' });
   expect(screen.getByRole('combobox', { name: '明細に表示する月' })).toHaveProperty('value', '2026-11');
   const chart = screen.getByRole('img', { name: '機能別の月間利用回数' });
+  expect(chart.querySelectorAll('[data-feature=note_pin] circle')).toHaveLength(1);
+  expect(screen.getByRole('heading', { name: '機能紹介と使いこなし実績' })).toBeTruthy();
+  expect(screen.getByText('BASIC')).toBeTruthy();
+  expect(screen.getByText('プールウィンドウ方式')).toBeTruthy();
   const editLine = chart.querySelector('[data-feature=note_edited] path');
   const tagLine = chart.querySelector('[data-feature=tag_add] path');
   expect(editLine?.getAttribute('d')?.match(/M/g)).toHaveLength(2);

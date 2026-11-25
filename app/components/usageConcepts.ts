@@ -4,10 +4,13 @@ export const usageConcepts = [
     ['1-02', 'note_edited', '付箋の編集', 'Edit note'],
     ['1-03', 'note_duplicate', '付箋の複製', 'Duplicate note'],
     ['1-04', 'image_attach', '画像の添付', 'Attach image'],
+    ['1-05', 'notes_import', 'インポート', 'Import notes'],
   ] },
   { ja: '強調できる', en: 'Easy to emphasize', features: [
-    ['2-01', 'outline_toggle', '付箋の折りたたみ', 'Fold note'],
+    ['2-01', 'outline_toggle', '本文の折りたたみ', 'Fold note outline'],
     ['2-02', 'alarm_set', 'アラームの設定', 'Set alarm'],
+    ['2-03', 'window_fold', '付箋全体の折りたたみ', 'Fold note window'],
+    ['2-04', 'note_pin', '最前面に固定', 'Pin note on top'],
   ] },
   { ja: 'そこにある', en: 'Always at hand', features: [
     ['3-01', 'note_read', '付箋の閲覧確認', 'Note viewing'],
@@ -19,5 +22,6 @@ export const usageConcepts = [
     ['3-07', 'iphone_receive', 'iPhoneから受信', 'Receive from iPhone'],
     ['3-08', 'web_sync', 'Webと同期', 'Sync with Web'],
     ['3-09', 'web_guide_open', 'Web連携の入口を開く', 'Open Web setup'],
+    ['3-10', 'manual_backup', '手動バックアップ', 'Manual backup'],
   ] },
 ] as const;

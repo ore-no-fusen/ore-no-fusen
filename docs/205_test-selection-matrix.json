@@ -457,6 +457,10 @@
           "file": "src-tauri/src/member_identity.rs"
         },
         {
+          "when": "全機能調査・ローカル称号の段階と利用条件",
+          "file": "app/components/usageAchievement.test.ts"
+        },
+        {
           "when": "会員番号の画面",
           "file": "app/components/SupportMemberNumber.test.tsx"
         },

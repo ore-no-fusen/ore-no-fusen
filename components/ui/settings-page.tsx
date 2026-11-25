@@ -30,6 +30,7 @@ import { formatShortcutLabel, hasShortcutConflict, keyboardEventToShortcut } fro
 import { formatNewNoteTriggerLabel } from "@/app/utils/newNoteTriggerLabel"
 import { getSettingsPageText } from "@/app/utils/settingsPageText"
 import { trackDonationEvent } from "@/app/utils/analytics"
+import { trackLocalUsage } from "@/app/utils/localUsageFeatures"
 import { monthlyBackupToggleChanges } from "@/app/utils/monthlyBackupSettings"
 import { playSoundPreview } from "@/app/utils/soundManager"
 import { type SoundScene } from "@/app/utils/soundPreferences"
@@ -1736,6 +1737,7 @@ function DataSection({
                                         targetPath: settings.base_path
                                     });
 
+                                    if (stats.imported_md + stats.imported_images > 0) trackLocalUsage('notes_import');
                                     let msg = isEnglish ? `Import complete!\n\n` : `インポート完了！\n\n`;
                                     msg += isEnglish ? `📝 Notes: ${stats.imported_md}\n` : `📝 ノート: ${stats.imported_md}件\n`;
                                     msg += isEnglish ? `🖼️ Images: ${stats.imported_images}\n` : `🖼️ 画像: ${stats.imported_images}件\n`;
@@ -1901,6 +1903,7 @@ function DataSection({
                                         destPath: backupDestPath,
                                         includeTrash: settings.backup_include_trash,
                                     });
+                                    if (count > 0) trackLocalUsage('manual_backup');
                                     alert(t('settings.data.backupDone') + count + (isEnglish ? '' : '件'));
                                 } catch (e) {
                                     console.error("バックアップ失敗:", e);
