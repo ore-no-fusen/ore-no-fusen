@@ -751,3 +751,71 @@ test('GA4最新記録の日付を明示し、取得できない人数・セッ�
   assert.match(html,/記録日: 2026-10-26/);
   assert.doesNotMatch(html,/本日アクティブ|GA4で観測した利用者（本日）/);
 });
+
+test('Vercelリソース確認の無料枠・警告・記録と停止応答を確認する', async () => {
+  const originalFetch = globalThis.fetch;
+  const publicRequests = [];
+  globalThis.fetch = async (url, options) => {
+    if (!String(url).startsWith('https://ore-no-fusen.vercel.app/')) return originalFetch(url, options);
+    publicRequests.push(String(url));
+    return String(url).endsWith('/viewer')
+      ? new Response('', { status: 402, headers: { 'x-vercel-error': 'DEPLOYMENT_DISABLED' } })
+      : new Response('', { status: 200 });
+  };
+  const html = generateHtml([], 0, 0, 0, 0, [], [], '2026/11/26', { today: 0, week: 0, unknown: 0 }, false);
+  const { server, url } = await serveDashboard(html, 'test-token', false, new Set(), 'production', null, 0);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: process.env.MEMBER_DASHBOARD_BROWSER || undefined });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1200 } });
+    if (!process.env.MEMBER_DASHBOARD_CAPTURE) {
+      await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
+    }
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
+    await page.goto(url);
+    const tab = page.getByRole('button', { name: 'リソース確認', exact: true });
+    await tab.click();
+    const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
+    const storage = page.getByRole('row').filter({ hasText: 'Deployment Storage' });
+    const build = page.getByRole('row').filter({ hasText: 'Build CPU Minutes' });
+    const rate = row => row.getByRole('cell').nth(2);
+    assert.match(await rate(cpu).textContent(), /上限超過/);
+    assert.equal(await rate(storage).textContent(), '93.2% 注意');
+    assert.equal(await rate(storage).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
+    assert.equal(await rate(build).textContent(), '—');
+    assert.equal(publicRequests.length, 0);
+    assert.equal((await originalFetch(new URL('/vercel-availability', url))).status, 403);
+    if (process.env.MEMBER_DASHBOARD_CAPTURE) {
+      await page.evaluate(() => {
+        const form = document.getElementById('vercelUsageForm');
+        for (const input of form.querySelectorAll('input')) input.value = '0';
+        form.elements.namedItem('activeCpu').value = '255';
+        form.elements.namedItem('deploymentStorage').value = '8';
+        form.elements.namedItem('functionsStorage').value = '3';
+        form.requestSubmit();
+      });
+      await page.locator('[data-dashboard-group="resources"]').screenshot({ path: process.env.MEMBER_DASHBOARD_CAPTURE });
+      await page.evaluate(() => localStorage.removeItem('member-dashboard.vercel-usage'));
+      await page.reload();
+      await tab.click();
+    }
+    const input = page.getByRole('spinbutton', { name: 'Fluid Active CPU（分）' });
+    const save = page.getByRole('button', { name: '入力した使用量を記録' });
+    await input.fill('180');
+    await save.click();
+    assert.equal(await rate(cpu).textContent(), '75%');
+    assert.equal(await rate(cpu).evaluate(el => el.style.color), '');
+    await input.fill('181');
+    await save.click();
+    await page.reload();
+    await tab.click();
+    assert.match(await rate(cpu).textContent(), /75.42% 注意/);
+    await page.getByRole('button', { name: '稼働を確認' }).click();
+    await page.getByText(/トップページ.*応答あり.*iPhoneビューア.*Vercelで停止中/).waitFor();
+    assert.equal(publicRequests.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

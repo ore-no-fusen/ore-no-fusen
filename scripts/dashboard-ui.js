@@ -3,7 +3,7 @@ const container = document.querySelector('.max-w-6xl');
 const nav = document.createElement('nav');
 nav.className = 'flex flex-wrap gap-2 sticky top-0 z-10 bg-slate-950 py-3';
 nav.setAttribute('aria-label', 'ダッシュボードの表示');
-const groups = { overview: [], members: [], features: [], announcements: [] };
+const groups = { overview: [], members: [], features: [], announcements: [], resources: [] };
 for (const section of [...container.children].slice(1)) {
   const heading = section.querySelector('h2')?.textContent ?? '';
   const group = section.dataset.dashboardGroup ?? (section.id === 'membersPanel' ? 'members' : heading.includes('お便り') ? 'announcements' : heading.includes('機能別') || heading.includes('アクション') || heading.includes('GA4の機能') ? 'features' : 'overview');
@@ -17,7 +17,7 @@ function showTab(group) {
     if (buttons[key]) buttons[key].style.background = key === group ? '#4338ca' : '#161b2c';
   }
 }
-for (const [key, label] of Object.entries({ overview: '概要', members: '会員一覧', features: '機能利用', announcements: 'お便り' })) {
+for (const [key, label] of Object.entries({ overview: '概要', members: '会員一覧', features: '機能利用', announcements: 'お便り', resources: 'リソース確認' })) {
   if (!groups[key].length) continue;
   const button = document.createElement('button');
   button.textContent = label;
@@ -111,4 +111,131 @@ document.getElementById('usageStateCards').addEventListener('click', event => {
   document.getElementById('memberSearch').value = '';
   document.getElementById('activityFilter').value = 'all'; versionFilter.value = 'all';
   memberPage = 0; renderMembers(); showTab('members');
+});
+
+const vercelUsageKey = 'member-dashboard.vercel-usage';
+const formatVercelDate = date => new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo', dateStyle: 'medium', timeStyle: 'short',
+}).format(date);
+const vercelMetrics = [
+  { id: 'activeCpu', label: 'Fluid Active CPU', used: 310, limit: 240, unit: '分' },
+  { id: 'deploymentStorage', label: 'Deployment Storage', used: 9.32, limit: 10, unit: 'GB' },
+  { id: 'functionsStorage', label: 'Functions Storage', used: 4.98, limit: 10, unit: 'GB' },
+  { id: 'invocations', label: 'Functions 呼び出し', used: 196695, limit: 1000000, unit: '回' },
+  { id: 'memory', label: 'Fluid Provisioned Memory', used: 34.4, limit: 360, unit: 'GB-時間' },
+  { id: 'transfer', label: 'Fast Data Transfer', used: 5.32, limit: 100, unit: 'GB' },
+  { id: 'originTransfer', label: 'Fast Origin Transfer', used: 190.75, limit: 10000, unit: 'MB' },
+  { id: 'cdnRequests', label: 'CDN Requests', used: 249518, limit: 1000000, unit: '回' },
+  { id: 'cdnCpu', label: 'CDN Request CPU Duration', used: 146, limit: 3600, unit: '秒' },
+  { id: 'isrReads', label: 'ISR Reads', used: 4161, limit: 1000000, unit: '回' },
+  { id: 'isrWrites', label: 'ISR Writes', used: 0, limit: 200000, unit: '回' },
+  { id: 'blobStorage', label: 'Blob Data Storage', used: 132.99, limit: 1000000, unit: 'kB' },
+  { id: 'blobTransfer', label: 'Blob Data Transfer', used: 145.1, limit: 10000000, unit: 'kB' },
+  { id: 'blobSimple', label: 'Blob Simple Operations', used: 10, limit: 10000, unit: '回' },
+  { id: 'blobAdvanced', label: 'Blob Advanced Operations', used: 28, limit: 2000, unit: '回' },
+  { id: 'buildCpu', label: 'Build CPU Minutes', used: 1242, limit: null, unit: '分' },
+];
+const vercelUsageForm = document.getElementById('vercelUsageForm');
+const vercelUsageRows = document.getElementById('vercelUsageRows');
+const numberFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
+const validUsage = value => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+let savedVercelUsage = {};
+try {
+  const stored = JSON.parse(localStorage.getItem(vercelUsageKey));
+  if (stored && typeof stored === 'object') savedVercelUsage = stored;
+} catch { /* Show the dated initial values. */ }
+function formatUsage(metric, value) {
+  if (metric.unit === '分') return Math.floor(value / 60) + '時間' + numberFormat.format(value % 60) + '分';
+  if (metric.unit === '秒') return Math.floor(value / 60) + '分' + numberFormat.format(value % 60) + '秒';
+  if (metric.unit === 'MB' && value >= 1000) return numberFormat.format(value / 1000) + ' GB';
+  if (metric.unit === 'kB' && value >= 1000000) return numberFormat.format(value / 1000000) + ' GB';
+  if (metric.unit === 'kB' && value >= 1000) return numberFormat.format(value / 1000) + ' MB';
+  return numberFormat.format(value) + ' ' + metric.unit;
+}
+function renderVercelUsage() {
+  vercelUsageRows.replaceChildren();
+  for (const metric of vercelMetrics) {
+    const saved = savedVercelUsage[metric.id];
+    const recorded = new Date(saved?.recordedAt);
+    const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
+    const used = hasSavedValue ? saved.used : metric.used;
+    const ratio = metric.limit === null ? null : used / metric.limit;
+    const warning = ratio !== null && ratio > 0.75;
+    const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
+    const row = vercelUsageRows.insertRow();
+    row.className = 'border-b border-slate-800';
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.className = 'text-left py-2 pr-4 font-medium';
+    name.textContent = metric.label;
+    row.appendChild(name);
+    for (const value of [
+      formatUsage(metric, used),
+      metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
+      ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
+      hasSavedValue ? formatVercelDate(recorded) + ' 手入力' : '2026-11-26',
+    ]) {
+      const cell = row.insertCell();
+      cell.className = 'py-2 pr-4 whitespace-nowrap';
+      cell.textContent = value;
+    }
+    if (warning) {
+      row.cells[3].style.color = '#fca5a5';
+      row.cells[3].style.fontWeight = '700';
+    }
+    const input = document.createElement('input');
+    input.name = metric.id;
+    input.type = 'number';
+    input.min = '0';
+    input.max = String(Number.MAX_SAFE_INTEGER);
+    input.step = metric.unit === '回' ? '1' : 'any';
+    input.placeholder = metric.unit;
+    input.setAttribute('aria-label', metric.label + '（' + metric.unit + '）');
+    input.className = 'w-28 rounded bg-slate-900 border border-slate-600 p-2';
+    row.insertCell().appendChild(input);
+  }
+}
+if (vercelUsageRows) renderVercelUsage();
+vercelUsageForm?.addEventListener('submit', event => {
+  event.preventDefault();
+  const pending = Object.fromEntries(vercelMetrics.flatMap(metric => {
+    const used = vercelUsageForm.elements.namedItem(metric.id).valueAsNumber;
+    return validUsage(used) ? [[metric.id, { used, recordedAt: new Date().toISOString() }]] : [];
+  }));
+  const status = document.getElementById('vercelUsageFeedback');
+  if (!Object.keys(pending).length) {
+    status.textContent = '記録する使用量を入力してください。';
+    return;
+  }
+  const updated = { ...savedVercelUsage, ...pending };
+  try {
+    localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
+    savedVercelUsage = updated;
+    renderVercelUsage();
+    status.textContent = '確認した値を記録しました。';
+  } catch {
+    status.textContent = 'ブラウザーに記録できませんでした。';
+  }
+});
+document.getElementById('vercelCheck')?.addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('vercelCheckStatus');
+  button.disabled = true;
+  status.textContent = '確認中…';
+  try {
+    const response = await fetchWithDeadline('/vercel-availability', { headers: { 'X-CSRF-Token': button.dataset.csrf } });
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    status.textContent = formatVercelDate(new Date(result.checkedAt)) + ' JST　' + result.checks.map(item => {
+      const summary = item.paused ? 'Vercelで停止中（HTTP ' + item.status + '）'
+        : item.status === null ? '接続できません'
+        : item.status >= 200 && item.status < 300 ? '応答あり（HTTP ' + item.status + '）'
+        : '要確認（HTTP ' + item.status + '）';
+      return item.label + '　' + summary;
+    }).join(' ／ ');
+  } catch {
+    status.textContent = '稼働状態を確認できませんでした。';
+  } finally {
+    button.disabled = false;
+  }
 });
