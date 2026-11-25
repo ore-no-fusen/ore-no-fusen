@@ -136,6 +136,7 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |外部サービス・API|Siri API|[route.test.ts](../app/api/siri-send/route.test.ts)|
 |外部サービス・API|会員API・PC内の月別折れ線と3分類・範囲別手動提供|[service.test.ts](../app/api/members/lib/service.test.ts)・[AnalyticsLoader.test.tsx](../app/components/AnalyticsLoader.test.tsx)・[利用記録キュー](../app/utils/memberUsageQueue.test.ts)・[MemberSettings.test.tsx](../app/components/MemberSettings.test.tsx)・[ダッシュボード](../scripts/member-stats.test.mjs)・[Rust会員記録](../src-tauri/src/member_identity.rs)|
 |外部サービス・API|開発者ホットラインの配信確認間隔・既読相乗り・明細|[会員APIルート](../app/api/members/%5Boperation%5D/route.test.ts)・[会員サービス](../app/api/members/lib/service.test.ts)・[PC確認時刻表示](../app/components/AnnouncementDeliveryStatus.test.tsx)・[PCの起動と確認](../app/components/AnalyticsLoader.test.tsx)・[ダッシュボード](../scripts/member-stats.test.mjs)・[Rust会員記録](../src-tauri/src/member_identity.rs)|
+|外部サービス・API|機能利用の称号条件|[usageAchievement.test.ts](../app/components/usageAchievement.test.ts)|
 |外部サービス・API|会員番号の画面|[SupportMemberNumber.test.tsx](../app/components/SupportMemberNumber.test.tsx)|
 |外部サービス・API|お便り本文・PCの接続先|[feedbackConversation.test.ts](../app/utils/feedbackConversation.test.ts)|
 |外部サービス・API|お便り画像|[feedbackImage.test.ts](../app/utils/feedbackImage.test.ts)|

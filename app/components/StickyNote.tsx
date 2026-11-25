@@ -32,6 +32,7 @@ import { useScreenCapture } from '@/app/hooks/useScreenCapture';
 import { useStickyNoteContextMenu } from '@/app/hooks/useStickyNoteContextMenu';
 import { useNoteStyles } from '@/app/hooks/useNoteStyles';
 import { trackEvent } from '@/app/utils/analytics';
+import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
 import { NOTE_DRAG_CURSOR } from '@/app/utils/cursorStyles';
 import { normalizeAlarmAlwaysOnTop } from '@/app/utils/alarmAlwaysOnTop';
 
@@ -628,7 +629,7 @@ const StickyNote = memo(function StickyNote() {
                 }
 
                 const newFront = updateFrontmatterValue(currentFront, 'alwaysOnTop', newState.toString());
-                await saveNoteContent(currentBody, newFront, false);
+                if (await saveNoteContent(currentBody, newFront, false)) trackLocalUsage('note_pin');
             }
         } catch (e) {
             console.error('Failed to toggle pin:', e);
@@ -655,7 +656,7 @@ const StickyNote = memo(function StickyNote() {
             }
 
             const newFront = updateFrontmatterValue(currentFront, 'folded', nextState.toString());
-            await saveNoteContent(currentBody, newFront, false);
+            if (await saveNoteContent(currentBody, newFront, false)) trackLocalUsage('window_fold');
         }
     }, [isMinimized, toggleMinimize, note, rawFrontmatter, content, saveNoteContent]);
 

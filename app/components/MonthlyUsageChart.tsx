@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { usageConcepts } from './usageConcepts';
+import { isLocalOnlyUsageFeature } from '../utils/localUsageFeatures';
 
 const COLORS = [
   '#0369a1', '#b91c1c', '#047857', '#7e22ce', '#b45309',
   '#0f766e', '#be185d', '#4338ca', '#a16207', '#4d7c0f',
   '#9f1239', '#334155', '#6d28d9', '#15803d', '#c2410c',
+  '#1d4ed8', '#a21caf', '#9a3412', '#036666',
 ];
 
 function recentMonths(keys: string[]) {
@@ -27,7 +29,7 @@ export default function MonthlyUsageChart({ en, counts }: {
   const numberedFeatures = usageConcepts.flatMap((group, groupIndex) =>
     group.features.map(([number, id, ja, english]) => ({ number, id, ja, english, groupIndex })));
   const series = numberedFeatures.map(({ number, id, ja, english, groupIndex }, index) => {
-    const values = months.map(month => counts[month] ? counts[month][id] ?? 0 : null);
+    const values = months.map(month => counts[month]?.[id] ?? (counts[month] && !isLocalOnlyUsageFeature(id) ? 0 : null));
     return { number, id, groupIndex, label: en ? english : ja, color: COLORS[index], values, total: values.reduce<number>((sum, value) => sum + (value ?? 0), 0) };
   });
   const selected = enabled ?? [...series].filter(item => item.total > 0).sort((a, b) => b.total - a.total).slice(0, 4).map(item => item.id);

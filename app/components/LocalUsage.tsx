@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { flushMemberFeatureQueue } from '../utils/memberUsageQueue';
 import MonthlyUsageChart from './MonthlyUsageChart';
+import UsageFeatureProgress from './UsageFeatureProgress';
+import { isLocalOnlyUsageFeature } from '../utils/localUsageFeatures';
 import { usageConcepts } from './usageConcepts';
 
 type Counts = Record<string, number>;
@@ -64,6 +66,7 @@ export default function LocalUsage({ en, registered }: {
     <button disabled={busy} onClick={() => void load()} className="mt-3 rounded border px-3 py-2 text-sm">{en ? 'Show current counts' : '現在の回数を表示する'}</button>
     {report && !counts && <p className="mt-3 text-sm">{en ? 'No usage recorded yet.' : '利用回数はまだ記録されていません。'}</p>}
     {report && months.length > 0 && <MonthlyUsageChart en={en} counts={report.months} />}
+    {report && <UsageFeatureProgress en={en} months={report.months} legacy={legacy} selected={counts} />}
     {counts && <div className="mt-4">
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
         {en ? 'Period shown in table' : '明細に表示する月'}
@@ -77,7 +80,9 @@ export default function LocalUsage({ en, registered }: {
           <tr><th colSpan={2} scope="rowgroup" className="border-b border-slate-200 py-2 text-left">{index + 1}　{en ? group.en : group.ja}</th></tr>
           {group.features.map(([number, id, ja, english]) => <tr key={id}>
             <th scope="row" className="py-0.5 text-left font-normal"><span className="mr-2 tabular-nums text-slate-500">{number}</span>{en ? english : ja}</th>
-            <td className="text-right tabular-nums">{(counts[id] ?? 0).toLocaleString(locale)}</td>
+            <td className="text-right tabular-nums">{isLocalOnlyUsageFeature(id) && counts[id] === undefined
+              ? (en ? 'No record' : '記録なし')
+              : (counts[id] ?? 0).toLocaleString(locale)}</td>
           </tr>)}
         </tbody>)}
       </table>

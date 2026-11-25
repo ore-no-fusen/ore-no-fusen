@@ -7,6 +7,20 @@ use tauri::{Emitter, State};
 use crate::state::AppState;
 
 const FEATURES: &[&str] = &["note_created", "note_edited", "tag_add", "alarm_set", "iphone_send", "iphone_receive", "search_open", "note_duplicate", "note_archive", "launcher_store", "outline_toggle", "image_attach", "web_sync", "note_read", "web_guide_open"];
+const LOCAL_ONLY_FEATURES: &[&str] = &["note_pin", "window_fold", "notes_import", "manual_backup"];
+
+fn valid_batch_feature(name: &str, local_only: bool) -> bool {
+    FEATURES.contains(&name) || (local_only && LOCAL_ONLY_FEATURES.contains(&name))
+}
+
+#[cfg(test)]
+#[test]
+fn expanded_usage_is_local_only() {
+    assert!(valid_batch_feature("note_pin", true));
+    assert!(!valid_batch_feature("note_pin", false));
+    assert!(!valid_batch_feature("private_note", true));
+    assert!(valid_batch_feature("note_edited", false));
+}
 
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -237,7 +251,12 @@ pub fn member_get(state:State<'_,Mutex<AppState>>)->Result<MemberView,String>{le
 /// Adds and durably saves one UI-side batch. Replayed batch IDs are ignored.
 #[tauri::command]
 pub fn member_record_batch(state:State<'_,Mutex<AppState>>,batch_id:String,counts:BTreeMap<String,u64>,local_only:Option<bool>,weekly_only:Option<bool>)->Result<(),String>{
-    if counts.is_empty(){return Ok(());} if batch_id.len()!=36 || uuid::Uuid::parse_str(&batch_id).is_err() || counts.len()>FEATURES.len() || counts.iter().any(|(n,c)|!FEATURES.contains(&n.as_str())||*c==0||*c>1_000_000){return Err("Invalid feature batch".into());}
+    if counts.is_empty(){return Ok(());}
+    if batch_id.len()!=36 || uuid::Uuid::parse_str(&batch_id).is_err()
+        || counts.iter().any(|(name, count)| !valid_batch_feature(name, local_only == Some(true) && weekly_only != Some(true)) || *count==0 || *count>1_000_000)
+    {
+        return Err("Invalid feature batch".into());
+    }
     let mut g=state.lock().map_err(|_|"State unavailable")?;
     ensure(&mut g)?;
     let before = g.member.as_ref().ok_or("Member identity unavailable")?.clone();

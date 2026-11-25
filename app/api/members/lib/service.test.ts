@@ -30,12 +30,13 @@ describe('optional local usage report', () => {
     await service.shareLocalUsage(auth, reporter, { note_edited: 2, tag_add: 1 });
     expect((await db.list('local_usage_reports')).map(row => row.value)).toEqual([{ counts: { note_edited: 3, tag_add: 1 } }]);
     await expect(service.shareLocalUsage(auth, reporter, {}, { '2026-13': { note_edited: 1 } })).rejects.toMatchObject({ status: 400 });
-    await service.shareLocalUsage(auth, reporter, {}, { '2026-09': { note_edited: 8 }, '2026-11': { tag_add: 2 } });
+    await service.shareLocalUsage(auth, reporter, {}, { '2026-09': { note_edited: 8 }, '2026-11': { tag_add: 2, note_pin: 1 } });
     await service.shareLocalUsage(auth, reporter, {}, { '2026-09': { note_edited: 5 } });
     expect((await db.list('local_usage_reports')).map(row => row.value)).toEqual([{
       counts: { note_edited: 3, tag_add: 1 },
-      months: { '2026-09': { note_edited: 8 }, '2026-11': { tag_add: 2 } },
+      months: { '2026-09': { note_edited: 8 }, '2026-11': { tag_add: 2, note_pin: 1 } },
     }]);
+    await expect(service.recordUsage(auth, '2026-W43', ['note_pin'], true, 0, 3)).rejects.toMatchObject({ status: 400 });
     expect(await db.list('usage_history')).toHaveLength(0);
     expect((await service.authenticate(auth)).value).toMatchObject({ usageConsent: false, partnerStars: 0 });
   });

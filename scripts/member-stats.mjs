@@ -39,6 +39,14 @@ const FEATURE_LABELS = {
   outline_toggle: '付箋の折りたたみ', image_attach: '画像の添付', web_sync: 'Webと同期（PC）', note_read: '付箋の閲覧確認（操作後5秒表示）', web_guide_open: 'Webを開く・QRを表示（PC）',
 };
 
+const LOCAL_FEATURE_LABELS = {
+  ...FEATURE_LABELS,
+  note_pin: '最前面に固定（ピン留め）',
+  window_fold: '付箋全体の折りたたみ',
+  notes_import: 'インポート',
+  manual_backup: '手動バックアップ',
+};
+
 function isoWeek(date = new Date()) {
   const day = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
@@ -752,7 +760,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
   const monthlyReportMarkup = [...monthlyReports.keys()].sort().reverse().map(month => {
     const reports = monthlyReports.get(month);
     let total = 0;
-    const rows = Object.entries(FEATURE_LABELS).map(([name, label]) => {
+    const rows = Object.entries(LOCAL_FEATURE_LABELS).map(([name, label]) => {
       const recorded = reports.map(counts => counts[name]).filter(count => Number.isSafeInteger(count) && count > 0 && count <= 1_000_000_000);
       const count = recorded.reduce((sum, value) => sum + value, 0);
       total += count;
