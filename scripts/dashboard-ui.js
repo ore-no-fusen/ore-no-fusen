@@ -152,6 +152,18 @@ function formatUsage(metric, value) {
   if (metric.unit === 'kB' && value >= 1000) return numberFormat.format(value / 1000) + ' MB';
   return numberFormat.format(value) + ' ' + metric.unit;
 }
+const initialUsageDate = '2026-11-26';
+const surgeThreshold = 0.25;
+function getUsageChange(used, previous) {
+  if (!validUsage(previous?.used)) return { text: '比較なし', surge: false };
+  if (previous.used === 0) return { text: used === 0 ? '増減なし' : '0から増加', surge: false };
+  const difference = (used - previous.used) / previous.used;
+  const surge = difference >= surgeThreshold;
+  return {
+    text: (difference > 0 ? '+' : '') + numberFormat.format(difference * 100) + '%' + (surge ? ' 急増' : ''),
+    surge,
+  };
+}
 function renderVercelUsage() {
   vercelUsageRows.replaceChildren();
   for (const metric of vercelMetrics) {
@@ -162,6 +174,8 @@ function renderVercelUsage() {
     const ratio = metric.limit === null ? null : used / metric.limit;
     const warning = ratio !== null && ratio > 0.75;
     const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
+    const previous = hasSavedValue ? saved.previous : null;
+    const change = getUsageChange(used, previous);
     const row = vercelUsageRows.insertRow();
     row.className = 'border-b border-slate-800';
     const name = document.createElement('th');
@@ -173,7 +187,8 @@ function renderVercelUsage() {
       formatUsage(metric, used),
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
       ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
-      hasSavedValue ? formatVercelDate(recorded) + ' 手入力' : '2026-11-26',
+      change.text,
+      hasSavedValue ? formatVercelDate(recorded) + ' 手入力' : initialUsageDate,
     ]) {
       const cell = row.insertCell();
       cell.className = 'py-2 pr-4 whitespace-nowrap';
@@ -182,6 +197,18 @@ function renderVercelUsage() {
     if (warning) {
       row.cells[3].style.color = '#fca5a5';
       row.cells[3].style.fontWeight = '700';
+    }
+    if (validUsage(previous?.used)) {
+      const baseline = document.createElement('small');
+      baseline.className = 'block text-slate-400';
+      const previousDate = new Date(previous.recordedAt);
+      baseline.textContent = (Number.isFinite(previousDate.getTime()) ? formatVercelDate(previousDate) : initialUsageDate)
+        + 'の ' + formatUsage(metric, previous.used);
+      row.cells[4].appendChild(baseline);
+    }
+    if (change.surge) {
+      row.cells[4].style.color = '#fca5a5';
+      row.cells[4].style.fontWeight = '700';
     }
     const input = document.createElement('input');
     input.name = metric.id;
@@ -200,7 +227,12 @@ vercelUsageForm?.addEventListener('submit', event => {
   event.preventDefault();
   const pending = Object.fromEntries(vercelMetrics.flatMap(metric => {
     const used = vercelUsageForm.elements.namedItem(metric.id).valueAsNumber;
-    return validUsage(used) ? [[metric.id, { used, recordedAt: new Date().toISOString() }]] : [];
+    if (!validUsage(used)) return [];
+    const current = savedVercelUsage[metric.id];
+    const previous = validUsage(current?.used) && Number.isFinite(Date.parse(current.recordedAt))
+      ? { used: current.used, recordedAt: current.recordedAt }
+      : { used: metric.used };
+    return [[metric.id, { used, recordedAt: new Date().toISOString(), previous }]];
   }));
   const status = document.getElementById('vercelUsageFeedback');
   if (!Object.keys(pending).length) {

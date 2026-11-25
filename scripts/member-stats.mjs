@@ -695,7 +695,8 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
     <section class="glass p-6 rounded-2xl shadow-xl space-y-5" data-dashboard-group="resources" hidden>
       <h2 class="text-lg font-bold">Vercel リソース確認</h2>
       <div>
-        <p class="text-sm text-slate-400">Hobbyチーム全体・直近30日。初期値は2026-11-26に公式Usageで確認。無料枠の75%超は赤、100%超は上限超過です。</p>
+        <p class="text-sm text-slate-400">Hobbyチーム全体・直近30日。初期値は2026-11-26に公式Usageで確認。無料枠の75%超は赤、100%超は上限超過です。前回記録から25%以上増えると「急増」と表示します。</p>
+        <p class="text-sm text-slate-400 mt-1">6.3.0対応のVercel本番デプロイ開始は11月23日23:58（JST）。CPUの日別グラフでは11月23〜25日に増加が見られました。</p>
         <div class="flex flex-wrap gap-4 mt-3 text-sm">
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/~/usage" target="_blank" rel="noopener noreferrer">Vercel Usageを開く</a>
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/ore-no-fusen/observability/vercel-functions" target="_blank" rel="noopener noreferrer">関数別の使用状況を開く</a>
@@ -704,12 +705,12 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
       <form id="vercelUsageForm">
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
-            <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">確認日</th><th scope="col">公式Usageから転記</th></tr></thead>
+            <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">確認日</th><th scope="col">公式Usageから転記</th></tr></thead>
             <tbody id="vercelUsageRows"></tbody>
           </table>
         </div>
         <button class="rounded-lg border border-slate-600 px-4 py-2 mt-4 text-sm" type="submit">入力した使用量を記録</button>
-        <p id="vercelUsageFeedback" class="text-sm text-slate-400 mt-2" role="status">記録はこのブラウザーに保存されます。</p>
+        <p id="vercelUsageFeedback" class="text-sm text-slate-400 mt-2" role="status">記録はこのブラウザーに保存されます。前回比は直近30日集計どうしを比較します。</p>
       </form>
       <div class="border-t border-slate-700 pt-4">
         <h3 class="font-semibold">本番の応答</h3>

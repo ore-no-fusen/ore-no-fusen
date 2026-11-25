@@ -779,6 +779,8 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
     const storage = page.getByRole('row').filter({ hasText: 'Deployment Storage' });
     const build = page.getByRole('row').filter({ hasText: 'Build CPU Minutes' });
     const rate = row => row.getByRole('cell').nth(2);
+    const change = row => row.getByRole('cell').nth(3);
+    assert.equal(await change(cpu).textContent(), '比較なし');
     assert.match(await rate(cpu).textContent(), /上限超過/);
     assert.equal(await rate(storage).textContent(), '93.2% 注意');
     assert.equal(await rate(storage).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
@@ -789,12 +791,17 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
       await page.evaluate(() => {
         const form = document.getElementById('vercelUsageForm');
         for (const input of form.querySelectorAll('input')) input.value = '0';
-        form.elements.namedItem('activeCpu').value = '255';
+        form.elements.namedItem('activeCpu').value = '180';
         form.elements.namedItem('deploymentStorage').value = '8';
         form.elements.namedItem('functionsStorage').value = '3';
         form.requestSubmit();
+        for (const input of form.querySelectorAll('input')) input.value = '0';
+        form.elements.namedItem('activeCpu').value = '255';
+        form.elements.namedItem('deploymentStorage').value = '8.5';
+        form.elements.namedItem('functionsStorage').value = '3';
+        form.requestSubmit();
       });
-      await page.locator('[data-dashboard-group="resources"]').screenshot({ path: process.env.MEMBER_DASHBOARD_CAPTURE });
+      await page.screenshot({ path: process.env.MEMBER_DASHBOARD_CAPTURE, fullPage: true });
       await page.evaluate(() => localStorage.removeItem('member-dashboard.vercel-usage'));
       await page.reload();
       await tab.click();
@@ -810,6 +817,17 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
     await page.reload();
     await tab.click();
     assert.match(await rate(cpu).textContent(), /75.42% 注意/);
+    assert.match(await change(cpu).textContent(), /^\+0.56%.*3時間0分/);
+    assert.notEqual(await change(cpu).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
+    await input.fill('226.25');
+    await save.click();
+    assert.match(await change(cpu).textContent(), /^\+25% 急増/);
+    assert.equal(await change(cpu).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
+    const zero = page.getByRole('spinbutton', { name: 'ISR Writes（回）' });
+    await zero.fill('10');
+    await save.click();
+    assert.match(await change(page.getByRole('row').filter({ hasText: 'ISR Writes' })).textContent(), /^0から増加/);
+    assert.match(await change(cpu).textContent(), /^\+25% 急増/);
     await page.getByRole('button', { name: '稼働を確認' }).click();
     await page.getByText(/トップページ.*応答あり.*iPhoneビューア.*Vercelで停止中/).waitFor();
     assert.equal(publicRequests.length, 2);
