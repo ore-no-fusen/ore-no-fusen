@@ -837,3 +837,38 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('リリース構成タブにWindows・PWA・API・Workerと配信履歴を表示する', async () => {
+  const html = generateHtml([], 0, 0, 0, 0, [], [], '2026/11/26', { today: 0, week: 0, unknown: 0 }, false);
+  const { server, url } = await serveDashboard(html, 'test-token', false, new Set(), 'production', null, 0);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: process.env.MEMBER_DASHBOARD_BROWSER || undefined });
+    const page = await browser.newPage({ viewport: { width: 1340, height: 1250 } });
+    if (!process.env.RELEASE_INVENTORY_CAPTURE) {
+      await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
+    }
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
+    await page.goto(url);
+    const panel = page.locator('[data-dashboard-group="releases"]');
+    assert.equal(await panel.isVisible(), false);
+    await page.getByRole('button', { name: 'リリース構成', exact: true }).click();
+    await panel.getByRole('heading', { name: 'リリース構成台帳' }).waitFor();
+    const contents = await panel.textContent();
+    assert.match(contents, /MSIX 6\.3\.0\.0/);
+    assert.match(contents, /6\.2\.2-pwa\.3/);
+    assert.match(contents, /会員API 1\.0\.0/);
+    assert.match(contents, /毎分トリガー停止/);
+    assert.match(contents, /全件読みを解消/);
+    await panel.getByText('Vercel APIの内訳（14ルート）', { exact: true }).click();
+    await panel.getByText('/api/siri-send', { exact: true }).waitFor();
+    if (process.env.RELEASE_INVENTORY_CAPTURE) {
+      await page.screenshot({ path: process.env.RELEASE_INVENTORY_CAPTURE, fullPage: true });
+    }
+    await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
+    assert.equal(await panel.isVisible(), false);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});

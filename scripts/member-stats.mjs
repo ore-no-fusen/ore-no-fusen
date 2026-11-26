@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
+import { renderReleaseInventory } from './release-inventory.mjs';
 import { fileURLToPath } from 'node:url';
 import { buildUsageComparison, ANALYSIS_FEATURES } from './member-usage-analysis.mjs';
 
@@ -718,6 +719,8 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
         <p id="vercelCheckStatus" class="text-sm text-slate-300 mt-2" role="status">未確認。トップページとiPhoneビューアに各1回アクセスします。</p>
       </div>
     </section>
+
+    ${renderReleaseInventory()}
 
     <!-- Metric Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">

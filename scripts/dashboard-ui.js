@@ -3,7 +3,7 @@ const container = document.querySelector('.max-w-6xl');
 const nav = document.createElement('nav');
 nav.className = 'flex flex-wrap gap-2 sticky top-0 z-10 bg-slate-950 py-3';
 nav.setAttribute('aria-label', 'ダッシュボードの表示');
-const groups = { overview: [], members: [], features: [], announcements: [], resources: [] };
+const groups = { overview: [], members: [], features: [], announcements: [], resources: [], releases: [] };
 for (const section of [...container.children].slice(1)) {
   const heading = section.querySelector('h2')?.textContent ?? '';
   const group = section.dataset.dashboardGroup ?? (section.id === 'membersPanel' ? 'members' : heading.includes('お便り') ? 'announcements' : heading.includes('機能別') || heading.includes('アクション') || heading.includes('GA4の機能') ? 'features' : 'overview');
@@ -17,7 +17,7 @@ function showTab(group) {
     if (buttons[key]) buttons[key].style.background = key === group ? '#4338ca' : '#161b2c';
   }
 }
-for (const [key, label] of Object.entries({ overview: '概要', members: '会員一覧', features: '機能利用', announcements: 'お便り', resources: 'リソース確認' })) {
+for (const [key, label] of Object.entries({ overview: '概要', members: '会員一覧', features: '機能利用', announcements: 'お便り', resources: 'リソース確認', releases: 'リリース構成' })) {
   if (!groups[key].length) continue;
   const button = document.createElement('button');
   button.textContent = label;
