@@ -229,7 +229,39 @@ function survivalStats(members, today = new Date()) {
   return { today: seen.filter(d => d === currentDay).length, week: seen.filter(d => d >= firstDay).length, unknown: members.length - seen.length };
 }
 
-async function publishAnnouncement(token, title, body, audience = 'all', memberNumber = null, memberNumbers = new Set(), environment = 'production', featureName = null) {
+function estimateAudience(members, item, now = new Date()) {
+  const cutoff = Date.parse(item.createdAt);
+  if (!members || !Number.isFinite(cutoff)) return null;
+  const segment = item.segment;
+  const feature = segment.startsWith('feature_week_used:') ? segment.split(':')[1] : null;
+  const reported = segment === 'feature_active' || Object.hasOwn(FEATURE_LABELS, feature);
+  const week = isoWeek(now);
+  if (reported && isoWeek(new Date(cutoff)) !== week) return null;
+  const rules = {
+    all: () => true,
+    veteran: m => m.generalNumber >= 10000 && m.generalNumber <= 10049,
+    newcomer: m => m.generalNumber >= 10100,
+  };
+  const matches = reported
+    ? m => m.usageConsent === true && m.usageWeek === week && Array.isArray(m.usageFeatures)
+      && (feature ? m.usageFeatures.includes(feature) : m.usageFeatures.some(name => Object.hasOwn(FEATURE_LABELS, name)))
+    : segment.startsWith('member:') ? m => 'member:' + m.generalNumber === segment
+    : Object.hasOwn(rules, segment) ? rules[segment] : null;
+  return matches ? { count: members.filter(m => Date.parse(m.registeredAt) <= cutoff && matches(m)).length, reported, checkedAt: now.toISOString() } : null;
+}
+
+function loadNotes(file) {
+  try {
+    const notes = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!notes || Array.isArray(notes) || typeof notes !== 'object') throw new Error();
+    return notes;
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw new Error('会員メモを読み込めませんでした');
+  }
+}
+
+async function publishAnnouncement(token, title, body, audience = 'all', memberNumber = null, memberNumbers = new Set(), environment = 'production', featureName = null, members = null, snapshotAt = new Date()) {
   const root = firestoreRoot(environment);
   if (typeof title !== 'string' || !title.trim() || title.length > 120 || typeof body !== 'string' || !body.trim() || body.length > 10000) {
     throw new Error('タイトル（120文字以内）と本文（10000文字以内）を入力してください');
@@ -254,6 +286,8 @@ async function publishAnnouncement(token, title, body, audience = 'all', memberN
   const id = crypto.randomUUID();
   const name = `${root}/announcements/${id}`;
   const value = { title: title.trim(), body: body.trim(), segment, active: true, createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString() };
+  const estimate = estimateAudience(members, value, snapshotAt);
+  if (estimate) value.audienceEstimate = estimate;
   const response = await fetchWithDeadline(`https://firestore.googleapis.com/v1/projects/${serviceAccount.project_id}/databases/(default)/documents:commit`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -320,12 +354,13 @@ async function checkVercelAvailability() {
   }));
 }
 
-async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined) {
+async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined, members = null, notesFile = path.join(rootDir, 'my', 'member-dashboard-notes-' + environment + '.json')) {
   firestoreRoot(environment);
   const csrfToken = crypto.randomBytes(32).toString('hex');
   let currentToken = dbToken;
   let currentHtml = html;
   let currentMemberNumbers = memberNumbers;
+  let snapshotAt = new Date();
   let tokenAt = Date.now();
   const effectiveRefreshFn = refreshFn || (() => collectStats(environment, true));
   const server = createServer(async (request, response) => {
@@ -364,6 +399,14 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
       } catch { response.writeHead(503); response.end(); }
       return;
     }
+    if (request.method === 'GET' && request.url === '/member-notes' && request.headers['x-csrf-token'] === csrfToken) {
+      try {
+        const notes = loadNotes(notesFile);
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(notes));
+      } catch { response.writeHead(503); response.end(); }
+      return;
+    }
     if (request.method === 'GET' && request.url === '/announcement-history' && request.headers['x-csrf-token'] === csrfToken) {
       try {
         if (Date.now() - tokenAt > 50 * 60 * 1000) {
@@ -372,7 +415,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         }
         const announcements = await fetchFirestoreAnnouncements(currentToken, environment);
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        response.end(JSON.stringify(announcements));
+        response.end(JSON.stringify(announcements.map(item => item.audienceEstimate || !members ? item : { ...item, currentAudience: estimateAudience(members, item, snapshotAt) })));
       } catch {
         response.writeHead(503); response.end();
       }
@@ -384,6 +427,8 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         const refreshed = await effectiveRefreshFn();
         currentHtml = refreshed.html;
         if (refreshed.members) {
+          members = refreshed.members;
+          snapshotAt = new Date();
           currentMemberNumbers = new Set(refreshed.members.map(m => m.generalNumber));
         }
         if (refreshed.dbToken) {
@@ -399,7 +444,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
       }
       return;
     }
-    if (request.method !== 'POST' || !['/announcements', '/announcement-stop'].includes(request.url) || request.headers.origin !== origin || request.headers['x-csrf-token'] !== csrfToken || request.headers['content-type'] !== 'application/json') {
+    if (request.method !== 'POST' || !['/announcements', '/announcement-stop', '/member-notes'].includes(request.url) || request.headers.origin !== origin || request.headers['x-csrf-token'] !== csrfToken || request.headers['content-type'] !== 'application/json') {
       response.writeHead(403); response.end(); return;
     }
     try {
@@ -409,6 +454,30 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         if (input.length > 25000) throw new Error('入力が長すぎます');
       }
       const data = JSON.parse(input);
+      if (request.url === '/member-notes') {
+        if (!currentMemberNumbers.has(data.number) || typeof data.note !== 'string' || data.note.length > 120) {
+          throw new Error('登録済みの会員番号と120文字以内のメモを指定してください');
+        }
+        fs.mkdirSync(path.dirname(notesFile), { recursive: true });
+        const lock = notesFile + '.lock';
+        const fd = fs.openSync(lock, 'wx');
+        const temp = notesFile + '.' + crypto.randomUUID() + '.tmp';
+        try {
+          const notes = loadNotes(notesFile);
+          const note = data.note.trim();
+          if (note) notes[data.number] = note;
+          else delete notes[data.number];
+          fs.writeFileSync(temp, JSON.stringify(notes, null, 2) + '\n', { flag: 'wx' });
+          fs.renameSync(temp, notesFile);
+          response.writeHead(200, { 'Content-Type': 'application/json' });
+          response.end(JSON.stringify({ note }));
+        } finally {
+          fs.closeSync(fd);
+          fs.rmSync(lock, { force: true });
+          fs.rmSync(temp, { force: true });
+        }
+        return;
+      }
       if (Date.now() - tokenAt > 50 * 60 * 1000) {
         currentToken = await getAccessToken('https://www.googleapis.com/auth/datastore');
         tokenAt = Date.now();
@@ -419,7 +488,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         response.end(JSON.stringify({ stopped: true }));
       } else {
         const { title, body, audience, memberNumber, featureName } = data;
-        const id = await publishAnnouncement(currentToken, title, body, audience, memberNumber, currentMemberNumbers, environment, featureName);
+        const id = await publishAnnouncement(currentToken, title, body, audience, memberNumber, currentMemberNumbers, environment, featureName, members, snapshotAt);
         response.writeHead(201, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ id }));
       }
@@ -770,7 +839,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
         <select id="memberSort" aria-label="並べ替え" class="bg-slate-900 border border-slate-600 rounded-lg p-2"><option value="number">会員番号順</option><option value="recent">通信が新しい順</option><option value="minutes">起動時間が長い順</option></select>
       </div>
       <p class="text-xs text-slate-400">最終通信日は日本時間。時刻のない過去の記録は日本日付未確認。累計起動時間は同意済みの報告値。未集計は利用ゼロを意味しません。</p>
-      <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-slate-600 text-slate-400"><th>会員番号・★ポイント</th><th>アプリ版</th><th>最終通信日（日本時間）</th><th>累計起動時間</th><th>利用情報の状態</th></tr></thead><tbody id="memberRows"></tbody></table></div>
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-slate-600 text-slate-400"><th>会員番号・★ポイント</th><th>アプリ版</th><th>最終通信日（日本時間）</th><th>累計起動時間</th><th>利用情報の状態</th><th>会員メモ（このPC）</th></tr></thead><tbody id="memberRows" data-token="__CSRF_TOKEN__"></tbody></table></div>
       <div class="flex items-center justify-between"><span id="memberPageStatus" aria-live="polite"></span><div class="flex gap-2"><button id="memberPrev" class="border rounded-lg px-3 py-2">前へ</button><button id="memberNext" class="border rounded-lg px-3 py-2">次へ</button></div></div>
     </div>
 
@@ -1084,7 +1153,14 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
           const body = document.createElement('pre');
           body.className = 'mt-3 whitespace-pre-wrap break-words font-sans text-sm';
           body.textContent = announcement.body;
-          heading.appendChild(meta);
+          const count = document.createElement('p');
+          count.className = 'mt-1 text-sm text-slate-300';
+          const estimate = announcement.audienceEstimate || announcement.currentAudience;
+          const basis = announcement.audienceEstimate ? '投稿時に参照した' : 'ダッシュボード取得時の';
+          count.textContent = (estimate
+            ? basis + (estimate.reported ? '利用報告で該当 ' : '会員データで対象 ') + estimate.count + '人（' + new Date(estimate.checkedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + ' JST）'
+            : '対象人数は集計できません') + ' · 実受信件数は未計測';
+          heading.append(meta, count);
           card.append(heading, body);
           if (announcement.active === true && announcement.expiresAt > new Date().toISOString()) {
             const stop = document.createElement('button');
@@ -1433,7 +1509,7 @@ async function main() {
   console.log(`対象環境: ${environment}`);
   if (open) {
     console.log(`Updated: ${stats.htmlPath}`);
-    await serveDashboard(stats.html, stats.dbToken, true, new Set(stats.members.map(m => m.generalNumber)), environment, () => collectStats(environment, true));
+    await serveDashboard(stats.html, stats.dbToken, true, new Set(stats.members.map(m => m.generalNumber)), environment, () => collectStats(environment, true), undefined, stats.members);
   } else {
     console.log(`総会員数: ${stats.totalMembers}人 (最新番号: #${stats.latestNumber})`);
     console.log(`本日新規: +${stats.todayNew}人 / 昨日新規: +${stats.yesterdayNew}人`);
@@ -1443,7 +1519,7 @@ async function main() {
   }
 }
 
-export { webUsageRows, collectStats, collectUsageAnalysis, survivalStats, featureUsageStats, isoWeek, publishAnnouncement, stopAnnouncement, serveDashboard, generateHtml, fetchFirestoreMembers, fetchFirestoreUsageHistory, fetchFirestoreAnnouncements, parseOptions, writeUsageAnalysis, weeklyGaFeatureRows };
+export { estimateAudience, webUsageRows, collectStats, collectUsageAnalysis, survivalStats, featureUsageStats, isoWeek, publishAnnouncement, stopAnnouncement, serveDashboard, generateHtml, fetchFirestoreMembers, fetchFirestoreUsageHistory, fetchFirestoreAnnouncements, parseOptions, writeUsageAnalysis, weeklyGaFeatureRows };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   main().catch(err => {

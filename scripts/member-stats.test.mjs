@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
+import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
 test('任意提供の累計は台数と回数を表示し、取得不能と未提供を区別する', () => {
   const html = localReports => generateHtml([], 0, 0, 0, 0, [], [], '', { today: 0, week: 0, unknown: 0 }, false, 'development', { ...featureUsageStats([]), localReports });
@@ -870,5 +873,74 @@ test('リリース構成タブにWindows・PWA・API・Workerと配信履歴を�
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('お便りの対象人数は利用報告から数え、受信人数と区別する', () => {
+  const createdAt = '2026-11-26T22:34:21.484Z';
+  const now = new Date('2026-11-27T07:36:00Z');
+  const enrolled = { registeredAt: '2026-11-01T00:00:00Z', usageConsent: true, usageWeek: '2026-W48' };
+  const members = [
+    { ...enrolled, generalNumber: 10001, usageFeatures: ['note_created'] },
+    { ...enrolled, generalNumber: 10002, usageFeatures: [] },
+    { ...enrolled, generalNumber: 10003, usageConsent: false, usageFeatures: ['note_created'] },
+    { ...enrolled, generalNumber: 10004, usageWeek: '2026-W47', usageFeatures: ['note_created'] },
+    { ...enrolled, generalNumber: 10005, registeredAt: '2026-11-27T00:00:00Z', usageFeatures: ['note_created'] },
+  ];
+  assert.equal(estimateAudience(members, { createdAt, segment: 'feature_active' }, now).count, 1);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'all' }, now).count, 4);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'member:10002' }, now).count, 1);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'feature_inactive' }, now), null);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'feature_active' }, new Date('2026-12-01T00:00:00Z')), null);
+});
+
+test('お便りの対象人数と会員メモを画面で確認する', async () => {
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const members = [{ generalNumber: 10001, registeredAt: createdAt, usageConsent: true, usageWeek: isoWeek(now), usageFeatures: ['note_created'] }];
+  const html = generateHtml([], 1, 10001, 0, 0, [], [], '2026/11/27', { today: 0, week: 0, unknown: 1 }, true, 'development', featureUsageStats(members));
+  const notesDir = mkdtempSync(join(tmpdir(), 'member-notes-'));
+  const notesFile = join(notesDir, 'notes.json');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => String(url).includes('/announcements?')
+    ? Response.json({ documents: [{ name: 'announcements/demo', fields: { payload: { stringValue: JSON.stringify({
+      title: '今週のお知らせ（確認用）', body: '確認用のお便りです。', segment: 'feature_active', createdAt,
+      active: true, expiresAt: new Date(now.getTime() + 86400000).toISOString(),
+    }) } } }] })
+    : String(url).startsWith('https://firestore.googleapis.com') ? Response.json({ documents: [] }) : originalFetch(url, options);
+  const { server, url } = await serveDashboard(html, 'token', false, new Set([10001]), 'development', null, 0, members, notesFile);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: process.env.MEMBER_DASHBOARD_BROWSER || undefined });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
+    await page.route('**/feature-usage', route => route.fulfill({ status: 503 }));
+    if (!process.env.MEMBER_NOTES_CAPTURE) await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
+    await page.goto(url);
+    await page.getByRole('button', { name: 'お便り', exact: true }).click();
+    await page.getByText(/利用報告で該当 1人.*実受信件数は未計測/).waitFor();
+    if (process.env.MEMBER_NOTES_CAPTURE) await page.locator('#announcementHistory').locator('..').screenshot({ path: join(process.env.MEMBER_NOTES_CAPTURE, 'audience.png') });
+    await page.getByRole('button', { name: '会員一覧', exact: true }).click();
+    const input = page.getByRole('textbox', { name: '#10001の会員メモ' });
+    await input.fill('自分の端末');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.getByText('保存済み', { exact: true }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: '会員一覧', exact: true }).click();
+    await input.waitFor();
+    assert.equal(await input.inputValue(), '自分の端末');
+    if (process.env.MEMBER_NOTES_CAPTURE) await page.screenshot({ path: join(process.env.MEMBER_NOTES_CAPTURE, 'member-note.png') });
+    const denied = await page.request.get(new URL('/member-notes', url).href);
+    assert.equal(denied.status(), 403);
+    await input.fill('');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.getByText('保存済み', { exact: true }).waitFor();
+    assert.deepEqual(JSON.parse(readFileSync(notesFile, 'utf8')), {});
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+    globalThis.fetch = originalFetch;
+    rmSync(notesFile, { force: true });
+    rmdirSync(notesDir);
   }
 });
