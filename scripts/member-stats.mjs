@@ -297,6 +297,44 @@ async function publishAnnouncement(token, title, body, audience = 'all', memberN
   return id;
 }
 
+async function fetchAnnouncementReads(token, environment, id, cursor) {
+  const parent = firestoreRoot(environment) + '/announcements/' + id;
+  const pageSize = 25;
+  const query = {
+    from: [{ collectionId: 'announcement_reads' }],
+    where: { fieldFilter: { field: { fieldPath: 'expires_at' }, op: 'GREATER_THAN', value: { timestampValue: new Date().toISOString() } } },
+    orderBy: [{ field: { fieldPath: 'expires_at' }, direction: 'ASCENDING' }, { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+  };
+  const request = async (operation, data) => {
+    const response = await fetchWithDeadline('https://firestore.googleapis.com/v1/' + parent + ':' + operation, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) throw new Error('既読情報を取得できません');
+    return response.json();
+  };
+  if (cursor === null) {
+    const rows = await request('runAggregationQuery', { structuredAggregationQuery: {
+      structuredQuery: query, aggregations: [{ alias: 'total', count: {} }],
+    } });
+    return { count: Number(rows.find(row => row.result)?.result.aggregateFields.total.integerValue ?? 0) };
+  }
+  if (cursor) {
+    const [expires, member] = cursor.split(',');
+    if (!Number.isFinite(Date.parse(expires)) || !/^\d{5,10}$/.test(member)) throw new Error('既読情報のページ指定が無効です');
+    query.startAt = { before: false, values: [{ timestampValue: expires }, { referenceValue: parent + '/announcement_reads/' + member }] };
+  }
+  const rows = await request('runQuery', { structuredQuery: { ...query, limit: pageSize + 1 } });
+  const docs = rows.flatMap(row => row.document ? [row.document] : []);
+  const page = docs.slice(0, pageSize);
+  const last = page.at(-1);
+  return {
+    entries: page.map(doc => JSON.parse(doc.fields.payload.stringValue)),
+    next: docs.length > pageSize ? last.fields.expires_at.timestampValue + ',' + last.name.split('/').at(-1) : null,
+  };
+}
+
 async function fetchFirestoreAnnouncements(token, environment = 'production') {
   const prefix = `${firestoreRoot(environment)}/announcements`;
   const results = [];
@@ -404,6 +442,23 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         const notes = loadNotes(notesFile);
         response.writeHead(200, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify(notes));
+      } catch { response.writeHead(503); response.end(); }
+      return;
+    }
+    if (request.method === 'GET' && request.url.startsWith('/announcement-reads?') && request.headers['x-csrf-token'] === csrfToken) {
+      const query = new URL(request.url, 'http://localhost').searchParams;
+      const id = query.get('id');
+      if (!id || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id)) {
+        response.writeHead(400); response.end(); return;
+      }
+      try {
+        if (Date.now() - tokenAt > 50 * 60 * 1000) {
+          currentToken = await getAccessToken('https://www.googleapis.com/auth/datastore');
+          tokenAt = Date.now();
+        }
+        const data = await fetchAnnouncementReads(currentToken, environment, id, query.get('cursor'));
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(data));
       } catch { response.writeHead(503); response.end(); }
       return;
     }
@@ -905,7 +960,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
 
     ${canPublish ? `<div class="glass p-6 rounded-2xl shadow-xl space-y-4">
       <h2 class="text-lg font-bold">開発者からのお便り</h2>
-        <p class="text-sm text-slate-400">公開後30日間有効。対応版のPCアプリが起動中なら約3時間ごとに受信確認します。旧版は最大24時間かかります。「配信中」は受信完了を示す表示ではありません。</p>
+        <p class="text-sm text-slate-400">公開後30日間有効。対応版のPCアプリは通常約24時間ごとに受信確認します。旧版や終了中の端末では反映時間が異なります。「配信中」は受信完了を示す表示ではありません。</p>
       <form id="announcementForm" class="space-y-3">
         <label class="block text-sm text-slate-300" for="audience">宛先</label>
         <select id="audience" name="audience" required class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3">
@@ -1130,6 +1185,54 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
       if (segment.startsWith('feature_week_unused:')) return '今週未使用: ' + (featureLabels[segment.slice(20)] || segment.slice(20));
       return segment;
     }
+    async function loadAnnouncementReads(announcement, cursor) {
+      const query = new URLSearchParams({ id: announcement.id });
+      if (cursor !== null) query.set('cursor', cursor);
+      const response = await fetchWithDeadline('/announcement-reads?' + query, { headers: { 'X-CSRF-Token': '__CSRF_TOKEN__' } });
+      if (!response.ok) throw new Error('既読情報を取得できませんでした');
+      return response.json();
+    }
+
+    function addAnnouncementReads(card, heading, announcement, loadCount) {
+      if (announcement.segment.startsWith('member:') || !/^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}$/.test(announcement.id)) return;
+      const count = document.createElement('p');
+      count.className = 'mt-1 text-sm text-emerald-300';
+      const rows = document.createElement('ul');
+      rows.className = 'mt-2 text-sm';
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'mt-2 rounded border border-slate-600 px-2 py-1 text-sm';
+      const updateCount = async () => {
+        count.textContent = '既読を集計中…';
+        try {
+          const result = await loadAnnouncementReads(announcement, null);
+          count.textContent = '既読確認 ' + result.count + '人（個人別記録は直近90日）';
+        } catch (error) { count.textContent = error.message; }
+      };
+      let cursor = '';
+      more.textContent = '既読明細を表示';
+      more.addEventListener('click', async () => {
+        more.disabled = true;
+        try {
+          const page = await loadAnnouncementReads(announcement, cursor);
+          for (const item of page.entries) {
+            const row = document.createElement('li');
+            row.textContent = '#' + item.generalNumber + ' · ' + new Date(item.displayedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + ' JST';
+            rows.append(row);
+          }
+          if (!rows.children.length) rows.textContent = '確認できた既読報告はありません';
+          cursor = page.next;
+          more.hidden = !cursor;
+          more.textContent = '次の25件';
+        } catch (error) { more.textContent = error.message + '（再試行）'; }
+        finally { more.disabled = false; }
+      });
+      heading.append(count);
+      card.append(rows, more);
+      if (loadCount) void updateCount();
+      else card.addEventListener('toggle', () => { if (card.open && !count.textContent) void updateCount(); });
+    }
+
     async function loadAnnouncementHistory() {
       const container = document.getElementById('announcementHistory');
       const status = document.getElementById('announcementHistoryStatus');
@@ -1162,6 +1265,7 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
             : '対象人数は集計できません') + ' · 実受信件数は未計測';
           heading.append(meta, count);
           card.append(heading, body);
+          addAnnouncementReads(card, heading, announcement, container.children.length < 10);
           if (announcement.active === true && announcement.expiresAt > new Date().toISOString()) {
             const stop = document.createElement('button');
             stop.type = 'button';
@@ -1187,7 +1291,7 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
       } catch (error) { status.textContent = error.message; }
     }
     document.getElementById('refreshAnnouncementHistory')?.addEventListener('click', loadAnnouncementHistory);
-    void loadAnnouncementHistory();
+    buttons.announcements?.addEventListener('click', loadAnnouncementHistory, { once: true });
     if (announcementForm) announcementForm.addEventListener('submit', async event => {
       event.preventDefault();
       const button = announcementForm.querySelector('button');

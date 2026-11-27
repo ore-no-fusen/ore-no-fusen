@@ -5,6 +5,7 @@ export type Change = { path: string; value: unknown; version: string | null; exp
 export interface MemberDatabase {
   get<T>(path: string): Promise<Row<T> | null>;
   commit(changes: Change[]): Promise<boolean>;
+  createReceipts?(changes: Change[]): Promise<string[]>;
   list<T>(collection: string): Promise<Array<Row<T> & { path: string }>>;
   listPaths(collection: string, documentPrefix: string): Promise<string[]>;
   deliveryAnnouncements?<T>(): Promise<Array<Row<T> & { path: string }>>;
@@ -54,6 +55,20 @@ export class FirestoreMemberDatabase implements MemberDatabase {
     }
     if (!response.ok) throw new Error('Member database write failed');
     return true;
+  }
+  async createReceipts(changes: Change[]): Promise<string[]> {
+    const writes = changes.map(({ path, value, expiresAt }) => ({
+      update: { name: `${this.root}/${this.prefix}${path}`, fields: {
+        payload: { stringValue: JSON.stringify(value) },
+        expires_at: { timestampValue: expiresAt },
+      } },
+      currentDocument: { exists: false },
+    }));
+    const response = await this.request(':batchWrite', { method: 'POST', body: JSON.stringify({ writes }) });
+    if (!response.ok) throw new Error('Announcement receipt write failed');
+    const { status } = await response.json() as { status?: Array<{ code?: number }> };
+    // ALREADY_EXISTS and the create precondition failure both preserve the original receipt.
+    return changes.filter((_, index) => status?.[index] && [0, 6, 9].includes(status[index].code ?? 0)).map(({ path }) => path);
   }
   async list<T>(collection: string): Promise<Array<Row<T> & { path: string }>> {
     const result: Array<Row<T> & { path: string }> = [];

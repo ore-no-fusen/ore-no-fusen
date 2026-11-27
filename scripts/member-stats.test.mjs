@@ -902,12 +902,24 @@ test('お便りの対象人数と会員メモを画面で確認する', async ()
   const notesDir = mkdtempSync(join(tmpdir(), 'member-notes-'));
   const notesFile = join(notesDir, 'notes.json');
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url, options) => String(url).includes('/announcements?')
-    ? Response.json({ documents: [{ name: 'announcements/demo', fields: { payload: { stringValue: JSON.stringify({
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    const address = String(url);
+    if (address.endsWith(':runAggregationQuery')) {
+      calls.push('count');
+      return Response.json([{ result: { aggregateFields: { total: { integerValue: '1' } } } }]);
+    }
+    if (address.endsWith(':runQuery')) {
+      calls.push('detail');
+      return Response.json([{ document: { fields: { payload: { stringValue: JSON.stringify({ generalNumber: 10001, displayedAt: createdAt }) } } } }]);
+    }
+    return address.includes('/announcements?')
+    ? Response.json({ documents: [{ name: 'announcements/f0a00000-1111-4222-8333-123456789012', fields: { payload: { stringValue: JSON.stringify({
       title: '今週のお知らせ（確認用）', body: '確認用のお便りです。', segment: 'feature_active', createdAt,
       active: true, expiresAt: new Date(now.getTime() + 86400000).toISOString(),
     }) } } }] })
     : String(url).startsWith('https://firestore.googleapis.com') ? Response.json({ documents: [] }) : originalFetch(url, options);
+  };
   const { server, url } = await serveDashboard(html, 'token', false, new Set([10001]), 'development', null, 0, members, notesFile);
   let browser;
   try {
@@ -919,6 +931,12 @@ test('お便りの対象人数と会員メモを画面で確認する', async ()
     await page.goto(url);
     await page.getByRole('button', { name: 'お便り', exact: true }).click();
     await page.getByText(/利用報告で該当 1人.*実受信件数は未計測/).waitFor();
+    await page.getByText(/既読確認 1人/).waitFor();
+    assert.deepEqual(calls, ['count']);
+    await page.locator('#announcementHistory summary').click();
+    await page.getByRole('button', { name: '既読明細を表示' }).click();
+    await page.locator('#announcementHistory li').filter({ hasText: '#10001' }).waitFor();
+    assert.deepEqual(calls, ['count', 'detail']);
     if (process.env.MEMBER_NOTES_CAPTURE) await page.locator('#announcementHistory').locator('..').screenshot({ path: join(process.env.MEMBER_NOTES_CAPTURE, 'audience.png') });
     await page.getByRole('button', { name: '会員一覧', exact: true }).click();
     const input = page.getByRole('textbox', { name: '#10001の会員メモ' });
