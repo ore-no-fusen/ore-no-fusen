@@ -52,13 +52,15 @@ export type FeedbackConversationMessage = {
 type FeedbackImageSession = {
   endpoint: string; projectId: string; bucketId: string; userId: string; jwt: string; expiresAt: string;
 };
-let cachedImageSession: { conversationId: string; value: FeedbackImageSession } | null = null;
+let cachedImageSession: { conversationId: string; baseUrl: string; value: FeedbackImageSession } | null = null;
 let feedbackConversationBoardOpen = false;
 
 async function feedbackImageSession(identity: FeedbackConversationIdentity, fetchImpl: typeof fetch): Promise<FeedbackImageSession> {
+  const baseUrl = await resolveFeedbackApiBaseUrl();
   if (cachedImageSession?.conversationId === identity.conversationId
+    && cachedImageSession.baseUrl === baseUrl
     && Date.parse(cachedImageSession.value.expiresAt) > Date.now() + 60_000) return cachedImageSession.value;
-  const response = await fetchImpl(`${getFeedbackApiBaseUrl()}/conversation/session`, {
+  const response = await fetchImpl(`${baseUrl}/conversation/session`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(identity),
   });
   if (!response.ok) throw new Error(`Server error: ${response.status}`);
@@ -66,7 +68,7 @@ async function feedbackImageSession(identity: FeedbackConversationIdentity, fetc
   if (!value.endpoint?.startsWith('https://') || !value.projectId || !value.bucketId || !value.userId || !value.jwt || !value.expiresAt) {
     throw new Error('Invalid image session');
   }
-  cachedImageSession = { conversationId: identity.conversationId, value };
+  cachedImageSession = { conversationId: identity.conversationId, baseUrl, value };
   return value;
 }
 
@@ -279,7 +281,7 @@ export async function pollFeedbackConversationMessages(
   identity: FeedbackConversationIdentity,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FeedbackConversationMessage[]> {
-  const response = await fetchImpl(`${getFeedbackApiBaseUrl()}/conversation/poll`, {
+  const response = await fetchImpl(`${await resolveFeedbackApiBaseUrl()}/conversation/poll`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(identity),
@@ -295,7 +297,7 @@ export async function ackFeedbackConversationMessages(
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
   if (messageIds.length === 0) return true;
-  const response = await fetchImpl(`${getFeedbackApiBaseUrl()}/conversation/ack`, {
+  const response = await fetchImpl(`${await resolveFeedbackApiBaseUrl()}/conversation/ack`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...identity, messageIds }),
@@ -309,7 +311,7 @@ export async function deleteFeedbackConversation(
   identity: FeedbackConversationIdentity,
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
-  const response = await fetchImpl(`${getFeedbackApiBaseUrl()}/conversation/delete`, {
+  const response = await fetchImpl(`${await resolveFeedbackApiBaseUrl()}/conversation/delete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(identity),
@@ -335,6 +337,21 @@ export function getFeedbackApiBaseUrl(): string {
   }
 
   return PRODUCTION_FEEDBACK_API_BASE_URL;
+}
+
+/** Use the installed package environment; never fall back to production when detection fails. */
+export async function resolveFeedbackApiBaseUrl(): Promise<string> {
+  if (typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const environment = await invoke<string>('feedback_environment');
+    if (environment === 'production') return PRODUCTION_FEEDBACK_API_BASE_URL;
+    if (environment === 'development') {
+      if (process.env.NODE_ENV === 'development') return getFeedbackApiBaseUrl();
+      return DEVELOP_FEEDBACK_API_BASE_URL;
+    }
+    throw new Error('Feedback environment unavailable');
+  }
+  return getFeedbackApiBaseUrl();
 }
 
 export function getDeveloperFeedbackApiBaseUrl(): string {
