@@ -331,13 +331,17 @@ describe('member heartbeat', () => {
     expect((await service.heartbeat(otherAuth)).announcements).toEqual([]);
   });
 
-  it('passes valid local feature audiences to the app and rejects unknown feature names', async () => {
+  it('passes valid local feature audiences and consent states to the app and rejects unknown feature names', async () => {
     const db = new MemoryDb();
     const service = new MemberService(db, () => new Date('2026-09-23T12:00:00Z'));
     await service.register(auth);
     for (const [id, segment] of [
       ['weekly', 'feature_week_unused:iphone_send'],
       ['iphone-week', 'iphone_week_unused'],
+      ['postponed', 'postponed'],
+      ['not_presented', 'not_presented'],
+      ['unanswered', 'unanswered'],
+      ['disabled', 'disabled'],
       ['unknown', 'feature_week_unused:not_a_feature'],
     ]) {
       db.rows.set(`announcements/${id}`, { value: {
@@ -345,7 +349,7 @@ describe('member heartbeat', () => {
         createdAt: '2026-09-23T12:00:00Z', expiresAt: '2026-12-31T23:59:59Z',
       }, version: '1' });
     }
-    expect((await service.heartbeat(auth)).announcements.map(a => a.title)).toEqual(['weekly', 'iphone-week']);
+    expect((await service.heartbeat(auth)).announcements.map(a => a.title)).toEqual(['weekly', 'iphone-week', 'postponed', 'not_presented', 'unanswered', 'disabled']);
   });
 });
 

@@ -508,7 +508,8 @@ fn should_request_announcements(environment: &str, last_attempt: Option<&str>, f
         .map_or(true, |last| now.signed_duration_since(last.with_timezone(&Utc)) >= Duration::minutes(minutes))
 }
 
-fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, analytics_consent: bool) -> bool {
+fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, consent: Option<bool>) -> bool {
+    let analytics_consent = consent == Some(true);
     match segment {
         "all" => true,
         "veteran" => member.general_number.map_or(false, |n| n < 10050),
@@ -522,6 +523,10 @@ fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, anal
             && member.weeks.get(current_week).map_or(false, |w|
                 w.schema>=3 && w.supported_features.contains(&"iphone_send".to_string()) && w.supported_features.contains(&"iphone_receive".to_string())
                     && !w.features.contains_key("iphone_send") && !w.features.contains_key("iphone_receive")),
+        "postponed" => consent_status(member, consent) == "postponed",
+        "not_presented" => consent_status(member, consent) == "not_presented",
+        "unanswered" => consent_status(member, consent) == "unanswered",
+        "disabled" => consent_status(member, consent) == "denied",
         _ => {
             if let Some(feature) = segment.strip_prefix("feature_week_used:") {
                 return analytics_consent && FEATURES.contains(&feature)
@@ -540,9 +545,9 @@ fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, anal
     }
 }
 
-fn new_announcements(member: &MemberLocal, announcements: Vec<AnnouncementPayload>, current_week: &str, analytics_consent: bool) -> Vec<AnnouncementPayload> {
+fn new_announcements(member: &MemberLocal, announcements: Vec<AnnouncementPayload>, current_week: &str, consent: Option<bool>) -> Vec<AnnouncementPayload> {
     announcements.into_iter()
-        .filter(|a| matches_segment(&a.segment, member, current_week, analytics_consent)
+        .filter(|a| matches_segment(&a.segment, member, current_week, consent)
                     && !member.announcements.iter().any(|saved| saved.id == a.id))
         .collect()
 }
@@ -619,7 +624,12 @@ pub async fn member_heartbeat(
         .map_err(|_| "Invalid announcement response")?;
 
       let received_week = week_key(Utc::now());
-      let latest_consent = crate::storage::load_settings()?.analytics_consent.as_deref() == Some("granted");
+      let settings_consent = crate::storage::load_settings()?.analytics_consent;
+      let latest_consent = match settings_consent.as_deref() {
+          Some("granted") => Some(true),
+          Some("denied") => Some(false),
+          _ => None,
+      };
       Ok::<_, String>(new_announcements(&snapshot, response.announcements, &received_week, latest_consent))
     }.await;
 
@@ -832,76 +842,104 @@ mod segment_tests {
         let letter = AnnouncementPayload { id: "letter-1".into(), title: "題".into(), body: "本文".into(), segment: "veteran".into(), created_at: "2026-09-25T00:00:00Z".into() };
         let mut member = MemberLocal { general_number: Some(10001), ..Default::default() };
         member.read_announcement_ids.insert(letter.id.clone());
-        let first = new_announcements(&member, vec![letter.clone()], "2026-W39", false);
+        let first = new_announcements(&member, vec![letter.clone()], "2026-W39", Some(false));
         assert_eq!(first.len(), 1); // 旧版で既読扱いになったお便りも会話履歴へ移す。
         member.announcements = first;
-        assert!(new_announcements(&member, vec![letter.clone()], "2026-W39", false).is_empty());
+        assert!(new_announcements(&member, vec![letter.clone()], "2026-W39", Some(false)).is_empty());
         member.general_number = Some(10101);
         member.announcements.clear();
-        assert!(new_announcements(&member, vec![letter], "2026-W39", false).is_empty());
+        assert!(new_announcements(&member, vec![letter], "2026-W39", Some(false)).is_empty());
     }
 
     #[test]
     fn member_number_segment_matches_only_its_recipient() {
         let member = MemberLocal { general_number: Some(10123), ..Default::default() };
-        assert!(matches_segment("member:10123", &member, "2026-W39", false));
-        assert!(!matches_segment("member:10124", &member, "2026-W39", false));
-        assert!(!matches_segment("member:invalid", &member, "2026-W39", false));
+        assert!(matches_segment("member:10123", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("member:10124", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("member:invalid", &member, "2026-W39", Some(false)));
     }
 
     #[test]
     fn specific_weekly_features_require_consent_and_match_the_selected_feature() {
         let mut member = MemberLocal::default();
-        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", true));
+        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", Some(true)));
         let mut features = BTreeMap::new();
         features.insert("note_edited".to_string(), FeatureCount::default());
         member.weeks.insert("2026-W39".to_string(), WeeklyUsage {
             week: "2026-W39".into(), schema: 3, app_version: "5.5.1".into(), features, supported_features: FEATURES.iter().map(|f|f.to_string()).collect(),
             ..Default::default()
         });
-        assert!(matches_segment("feature_week_used:note_edited", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", true));
-        assert!(matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_used:iphone_send", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_unused:unknown", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", false));
-        assert!(!matches_segment("feature_week_used:note_edited", &member, "2026-W39", false));
-        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", false));
+        assert!(matches_segment("feature_week_used:note_edited", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", Some(true)));
+        assert!(matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_used:iphone_send", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_unused:unknown", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("feature_week_used:note_edited", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", Some(false)));
     }
 
     #[test]
     fn inactive_segment_requires_a_complete_supported_week_and_consent() {
         let mut member=MemberLocal::default();
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",true));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
         member.weeks.insert("2026-W41".into(),WeeklyUsage{week:"2026-W41".into(),schema:3,supported_features:FEATURES.iter().map(|f|f.to_string()).collect(),..Default::default()});
-        assert!(matches_segment("feature_inactive",&member,"2026-W41",true));
+        assert!(matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
         member.weeks.get_mut("2026-W41").unwrap().features.insert("note_edited".into(),FeatureCount::default());
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",true));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
         member.weeks.get_mut("2026-W41").unwrap().features.clear();
         member.weeks.get_mut("2026-W41").unwrap().supported_features.pop();
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",true));
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",false));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(false)));
     }
 
     #[test]
     fn iphone_week_unused_requires_consent_and_no_send_or_receive_this_week() {
         let mut member = MemberLocal::default();
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", true));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
         member.weeks.insert("2026-W39".into(), WeeklyUsage { week:"2026-W39".into(), schema:3, supported_features:FEATURES.iter().map(|f|f.to_string()).collect(), ..Default::default() });
-        assert!(matches_segment("iphone_week_unused", &member, "2026-W39", true));
+        assert!(matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
         let mut features = BTreeMap::new();
         features.insert("iphone_send".to_string(), FeatureCount::default());
         member.weeks.insert("2026-W39".into(), WeeklyUsage {
             week: "2026-W39".into(), schema: 3, app_version: "5.5.1".into(), features, supported_features: FEATURES.iter().map(|f|f.to_string()).collect(),
             ..Default::default()
         });
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", true));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
         member.weeks.insert("2026-W40".into(), WeeklyUsage { week:"2026-W40".into(), schema:3, supported_features:FEATURES.iter().map(|f|f.to_string()).collect(), ..Default::default() });
-        assert!(matches_segment("iphone_week_unused", &member, "2026-W40", true));
+        assert!(matches_segment("iphone_week_unused", &member, "2026-W40", Some(true)));
         member.weeks.get_mut("2026-W39").unwrap().features.clear();
         member.weeks.get_mut("2026-W39").unwrap().features.insert("iphone_receive".into(), FeatureCount::default());
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", true));
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", false));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(false)));
+    }
+
+    #[test]
+    fn consent_state_segments_match_member_status() {
+        let mut member = MemberLocal::default();
+        // Default is not_presented when consent is None
+        assert!(matches_segment("not_presented", &member, "2026-W39", None));
+        assert!(!matches_segment("postponed", &member, "2026-W39", None));
+        assert!(!matches_segment("unanswered", &member, "2026-W39", None));
+        assert!(!matches_segment("disabled", &member, "2026-W39", None));
+
+        // When prompt was postponed
+        member.consent_prompt_state = Some("postponed".into());
+        assert!(matches_segment("postponed", &member, "2026-W39", None));
+        assert!(!matches_segment("not_presented", &member, "2026-W39", None));
+
+        // When prompt was presented but unanswered
+        member.consent_prompt_state = Some("unanswered".into());
+        assert!(matches_segment("unanswered", &member, "2026-W39", None));
+        assert!(!matches_segment("postponed", &member, "2026-W39", None));
+
+        // When user explicitly disabled
+        assert!(matches_segment("disabled", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("unanswered", &member, "2026-W39", Some(false)));
+
+        // When user granted consent
+        assert!(!matches_segment("disabled", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("postponed", &member, "2026-W39", Some(true)));
     }
 
     #[test]

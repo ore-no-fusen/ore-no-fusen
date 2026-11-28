@@ -52,6 +52,7 @@ function usageSnapshot(week: unknown, features: unknown, consent: unknown, openM
 function matchesServerAudience(segment: string, number: number): boolean {
   if (segment === 'all' || segment === 'feature_active' || segment === 'feature_inactive') return true;
   if (segment === 'iphone_week_unused') return true;
+  if (segment === 'postponed' || segment === 'not_presented' || segment === 'unanswered' || segment === 'disabled') return true;
   if (/^feature_week_(used|unused):(note_created|note_edited|tag_add|alarm_set|iphone_send|iphone_receive|search_open|note_duplicate|note_archive|outline_toggle|image_attach|web_sync|note_read|web_guide_open)$/.test(segment)) return true;
   if (segment === 'veteran') return number < 10050;
   if (segment === 'newcomer') return number >= 10100;

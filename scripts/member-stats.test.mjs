@@ -322,17 +322,25 @@ test('個別宛ては登録済みの会員番号だけを保存し、不正な�
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('指定した機能とiPhone送受信未使用を宛先として保存できる', async () => {
+test('指定した機能とiPhone送受信未使用および同意状態を宛先として保存できる', async () => {
   const originalFetch = globalThis.fetch;
   const writes = [];
   globalThis.fetch = async (_url, init) => { writes.push(JSON.parse(init.body)); return { ok: true }; };
   try {
     await publishAnnouncement('token', '題', '本文', 'feature_week_unused', null, new Set(), 'development', 'iphone_send');
     await publishAnnouncement('token', '題', '本文', 'iphone_week_unused', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'postponed', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'not_presented', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'unanswered', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'disabled', null, new Set(), 'development');
     assert.equal(JSON.parse(writes[0].writes[0].update.fields.payload.stringValue).segment, 'feature_week_unused:iphone_send');
     assert.equal(JSON.parse(writes[1].writes[0].update.fields.payload.stringValue).segment, 'iphone_week_unused');
+    assert.equal(JSON.parse(writes[2].writes[0].update.fields.payload.stringValue).segment, 'postponed');
+    assert.equal(JSON.parse(writes[3].writes[0].update.fields.payload.stringValue).segment, 'not_presented');
+    assert.equal(JSON.parse(writes[4].writes[0].update.fields.payload.stringValue).segment, 'unanswered');
+    assert.equal(JSON.parse(writes[5].writes[0].update.fields.payload.stringValue).segment, 'disabled');
     await assert.rejects(publishAnnouncement('token', '題', '本文', 'feature_week_unused', null, new Set(), 'development', 'unknown'), /対象の機能/);
-    assert.equal(writes.length, 2);
+    assert.equal(writes.length, 6);
   } finally { globalThis.fetch = originalFetch; }
 });
 
