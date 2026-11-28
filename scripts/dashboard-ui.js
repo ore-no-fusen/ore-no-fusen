@@ -33,6 +33,63 @@ function inWeek(member) {
   start.setUTCDate(start.getUTCDate() - 6);
   return member.lastSeenAt && member.lastSeenAt >= start.toISOString().slice(0, 10) && member.lastSeenAt <= dashboard.day;
 }
+const noteRows = document.getElementById('memberRows');
+const noteHeaders = { 'X-CSRF-Token': noteRows.dataset.token };
+let memberNotes = null;
+let noteLoadFailed = false;
+
+function memberNoteCell(number) {
+  const cell = document.createElement('td');
+  cell.className = 'py-2';
+  if (!memberNotes) {
+    cell.textContent = noteLoadFailed ? '読み込み失敗' : '読込中…';
+    return cell;
+  }
+  const form = document.createElement('form');
+  form.className = 'flex flex-wrap items-center gap-2';
+  const input = document.createElement('input');
+  input.className = 'w-32 rounded border border-slate-600 bg-slate-900 px-2 py-1 text-slate-100';
+  input.setAttribute('aria-label', '#' + number + 'の会員メモ');
+  input.placeholder = '自分の端末など';
+  input.maxLength = 120;
+  input.value = memberNotes[number] ?? '';
+  const save = document.createElement('button');
+  save.className = 'rounded border border-slate-600 px-2 py-1';
+  save.textContent = '保存';
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = input.disabled = true;
+    try {
+      const response = await fetchWithDeadline('/member-notes', {
+        method: 'POST', headers: { ...noteHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ number, note: input.value }),
+      });
+      if (!response.ok) throw new Error();
+      const { note } = await response.json();
+      memberNotes[number] = input.value = note;
+      status.textContent = '保存済み';
+    } catch {
+      status.textContent = '保存できませんでした';
+    } finally {
+      save.disabled = input.disabled = false;
+    }
+  });
+  form.append(input, save, status);
+  cell.append(form);
+  return cell;
+}
+
+async function loadMemberNotes() {
+  try {
+    const response = await fetchWithDeadline('/member-notes', { headers: noteHeaders });
+    if (!response.ok) throw new Error();
+    memberNotes = await response.json();
+  } catch { noteLoadFailed = true; }
+  renderMembers();
+}
+
 function renderMembers() {
   const usageStates = new Map((dashboard.usageStates ?? []).map(m => [m.number, m]));
   const selectedState = document.getElementById('usageStateFilter').value;
@@ -52,9 +109,10 @@ function renderMembers() {
     for (const value of ['#'+member.number+'　★ × '+(Number.isSafeInteger(member.partnerStars)&&member.partnerStars>=0?member.partnerStars:0), member.version ?? '5.5.0以前と推定', member.lastSeenAt ?? '日本日付未確認', minutes === undefined ? '未集計' : Math.floor(minutes/60)+'時間'+minutes%60+'分', usageStates.get(member.number)?.label ?? '情報がなく、まだ分からない']) {
       const cell = document.createElement('td'); cell.className = 'py-3 pr-4'; cell.textContent = value; row.appendChild(cell);
     }
+    row.appendChild(memberNoteCell(member.number));
     rows.appendChild(row);
   }
-  if (!members.length) { const row = rows.insertRow(); const cell = row.insertCell(); cell.colSpan = 5; cell.textContent = '該当する会員はいません'; }
+  if (!members.length) { const row = rows.insertRow(); const cell = row.insertCell(); cell.colSpan = 6; cell.textContent = '該当する会員はいません'; }
   document.getElementById('memberPageStatus').textContent = members.length ? (memberPage*25+1)+'〜'+Math.min(members.length,memberPage*25+25)+'件 / '+members.length+'人' : '0人';
   document.getElementById('memberPrev').disabled = memberPage === 0;
   document.getElementById('memberNext').disabled = (memberPage+1)*25 >= members.length;
@@ -271,3 +329,5 @@ document.getElementById('vercelCheck')?.addEventListener('click', async event =>
     button.disabled = false;
   }
 });
+
+void loadMemberNotes();

@@ -410,3 +410,72 @@ it('accepts intentional-reading and Web-entry evidence but still rejects arbitra
   expect((await db.get<any>(`members/${auth.memberId}`))!.value.usageFeatures).toEqual(['note_read','web_guide_open']);
   await expect(service.recordUsage(auth,'2026-W44',['note_text'],true,0,3)).rejects.toThrow();
 });
+
+describe('announcement read receipts', () => {
+  it('saves the first display once, keeps the heartbeat independent, and excludes individual letters', async () => {
+    const db = new MemoryDb();
+    const create = async (changes: Change[]) => {
+      for (const change of changes) if (!db.rows.has(change.path)) await db.commit([change]);
+      return changes.map(change => change.path);
+    };
+    const receipts = vi.fn(create);
+    const service = new MemberService(Object.assign(db, { createReceipts: receipts }), () => new Date('2026-11-28T12:00:00Z'));
+    await service.register(auth);
+    const id = 'f0a00000-1111-4222-8333-123456789012';
+    const individual = 'f0a00000-1111-4222-8333-123456789013';
+    await db.commit([id, individual].map((letter, n) => ({
+      path: 'announcements/' + letter, version: null,
+      value: { segment: n ? 'member:10000' : 'all', createdAt: '2026-11-28T12:00:00Z' },
+    })));
+    const data = { id, displayedAt: '2026-11-28T12:01:00Z' };
+    const heartbeat = (reads?: unknown) => service.heartbeat(auth, undefined, undefined, undefined, undefined, '6.3.0', undefined, false, reads);
+    expect((await heartbeat()).announcements).toEqual([]);
+    expect(receipts).not.toHaveBeenCalled();
+    expect((await heartbeat([data, { ...data, id: individual }])).acknowledgedReads).toEqual([id, individual]);
+    expect((await heartbeat([{ ...data, displayedAt: '2026-11-28T12:02:00Z' }])).acknowledgedReads).toEqual([id]);
+    const saved = await db.list('announcements/' + id + '/announcement_reads');
+    expect(saved.map(row => row.value)).toEqual([{ generalNumber: 10000, displayedAt: '2026-11-28T12:01:00.000Z' }]);
+    expect(await db.list('announcements/' + individual + '/announcement_reads')).toEqual([]);
+    receipts.mockRejectedValueOnce(new Error('unavailable'));
+    expect(await heartbeat([data])).toMatchObject({ lastSeenAt: '2026-11-28', announcements: [] });
+    expect((await heartbeat(Array.from({ length: 21 }, () => data))).acknowledgedReads).toEqual([]);
+  });
+});
+
+it('processes a 10,000-member, five-letter reporting batch without scanning members or history', async () => {
+  const db = new MemoryDb();
+  const base = new Date('2026-11-28T12:00:00Z');
+  const memberRows = 10_000;
+  const ids = Array.from({ length: 5 }, (_, i) => 'f0a00000-1111-4222-8333-12345678901' + i);
+  const noScan = vi.spyOn(db, 'list');
+  let receiptWrites = 0;
+  let receiptBatches = 0;
+  const service = new MemberService(Object.assign(db, {
+    async createReceipts(changes: Change[]) {
+      receiptBatches++;
+      receiptWrites += changes.length;
+      return changes.map(change => change.path);
+    },
+  }), () => base);
+  for (const id of ids) await db.commit([{ path: 'announcements/' + id, version: null,
+    value: { segment: 'all', createdAt: base.toISOString() } }]);
+  const reads = ids.map(id => ({ id, displayedAt: base.toISOString() }));
+  const members = Array.from({ length: memberRows }, (_, i) => ({
+    ...auth, memberId: '123e4567-e89b-42d3-a456-' + String(i).padStart(12, '0'),
+  }));
+  const first = await service.register(members[0]);
+  const seed = (await service.authenticate(members[0])).value;
+  for (let i = 1; i < members.length; i++) {
+    const member = members[i];
+    await db.commit([{ path: 'members/' + member.memberId, version: null,
+      value: { ...seed, memberId: member.memberId, generalNumber: first.generalNumber + i } }]);
+  }
+  for (let i = 0; i < members.length; i += 100) {
+    const results = await Promise.all(members.slice(i, i + 100).map(member =>
+      service.heartbeat(member, undefined, undefined, undefined, undefined, '6.3.0', undefined, false, reads)));
+    expect(results.every(result => result.acknowledgedReads?.length === ids.length)).toBe(true);
+  }
+  expect(receiptBatches).toBe(memberRows);
+  expect(receiptWrites).toBe(memberRows * ids.length);
+  expect(noScan).not.toHaveBeenCalled();
+}, 20_000);

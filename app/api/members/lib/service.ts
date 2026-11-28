@@ -109,7 +109,7 @@ export class MemberService {
       paidNumber: member.value.paidNumber,
     };
   }
-  async heartbeat(auth: Credentials, week?: unknown, features?: unknown, consent?: unknown, openMinutes?: unknown, appVersion?: unknown, usageSchema?: unknown) {
+  async heartbeat(auth: Credentials, week?: unknown, features?: unknown, consent?: unknown, openMinutes?: unknown, appVersion?: unknown, usageSchema?: unknown, includeAnnouncements = true, reads?: unknown) {
     if (appVersion !== undefined && (typeof appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(appVersion) || appVersion.length > 32)) {
       throw new FeedbackRequestError('Invalid app version', 400);
     }
@@ -135,8 +135,47 @@ export class MemberService {
     }
     if (!member) throw new FeedbackRequestError('Heartbeat update busy; retry later', 503);
 
-    return { lastSeenAt: today, announcements: await this.announcementsFor(member.value) };
+    let acknowledgedReads: string[] | undefined;
+    if (reads !== undefined && this.db.createReceipts) {
+      try {
+        acknowledgedReads = await this.saveAnnouncementReads(member.value, reads);
+      } catch {
+        // The member report succeeded. Unacknowledged receipts stay pending on the PC.
+      }
+    }
+    return { acknowledgedReads, lastSeenAt: today, announcements: includeAnnouncements ? await this.announcementsFor(member.value) : [] };
   }
+  private async saveAnnouncementReads(member: Member, input: unknown) {
+    if (!Array.isArray(input) || input.length === 0 || input.length > 20) return [];
+    const now = this.now().getTime();
+    const retentionMs = 90 * 86_400_000;
+    const reads = new Map<string, string>();
+    for (const item of input) {
+      if (!item || typeof item.id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(item.id) || !isoInstant(item.displayedAt)) continue;
+      const time = Date.parse(item.displayedAt);
+      if (time < now - retentionMs || time > now + 300_000) continue;
+      reads.set(item.id.toLowerCase(), new Date(time).toISOString());
+    }
+    const letters = await Promise.all([...reads].map(async ([id, displayedAt]) => ({
+      id, displayedAt, row: await this.db.get<{ segment: string; createdAt: string }>(`announcements/${id}`),
+    })));
+    const changes = letters.flatMap(({ id, displayedAt, row }) => {
+      const letter = row?.value;
+      if (!letter || letter.segment.startsWith('member:') || !matchesServerAudience(letter.segment, member.generalNumber)
+          || Date.parse(letter.createdAt) < Date.parse(member.registeredAt) || Date.parse(letter.createdAt) > Date.parse(displayedAt)) return [];
+      return [{
+        path: `announcements/${id}/announcement_reads/${member.generalNumber}`,
+        value: { generalNumber: member.generalNumber, displayedAt },
+        version: null,
+        expiresAt: new Date(Date.parse(displayedAt) + retentionMs).toISOString(),
+      }];
+    });
+    const saved = changes.length ? await this.db.createReceipts!(changes) : [];
+    const savedIds = new Set(saved.map(path => path.split('/')[1]));
+    const attempted = new Set(changes.map(change => change.path.split('/')[1]));
+    return [...reads.keys()].filter(id => !attempted.has(id) || savedIds.has(id));
+  }
+
   async announcements(auth: Credentials) {
     const member = await this.authenticate(auth);
     return { announcements: await this.announcementsFor(member.value) };
