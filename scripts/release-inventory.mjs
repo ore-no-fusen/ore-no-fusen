@@ -1,0 +1,39 @@
+import fs from 'node:fs';
+
+const escapeText = value => String(value).replace(/[&<>"']/g, character =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+
+export function renderReleaseInventory() {
+  const { snapshots } = JSON.parse(fs.readFileSync(new URL('./release-inventory.json', import.meta.url), 'utf8'));
+  return `<section data-dashboard-group="releases" class="glass p-6 rounded-2xl shadow-xl space-y-5" hidden>
+    <h2 class="text-lg font-bold">リリース構成台帳</h2>
+    <p class="text-sm text-slate-300">Windowsのリリースに対応する稼働版の確認記録です。Web・PWA・APIは同じVercelデプロイに含まれます。外部APIやWorkerの設定だけを変えた日も記録します。</p>
+    ${snapshots.map((snapshot, index) => `<details class="rounded-xl border border-slate-700 p-4" ${index === 0 ? 'open' : ''}>
+      <summary class="cursor-pointer font-semibold">Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} 確認</span></summary>
+      <div class="overflow-x-auto mt-3">
+        <table class="w-full text-left text-sm">
+          <caption class="sr-only">確認した配信先と版</caption>
+          <thead><tr class="text-slate-400"><th scope="col">構成</th><th scope="col">配信先</th><th scope="col">版</th><th scope="col">コミット・配信ID</th><th scope="col">状態・確認先</th></tr></thead>
+          <tbody>${snapshot.components.map(component => `<tr class="border-t border-slate-700">
+            <th scope="row" class="py-2 pr-4 whitespace-nowrap">${escapeText(component.name)}</th>
+            <td class="py-2 pr-4">${escapeText(component.target)}</td>
+            <td class="py-2 pr-4">${escapeText(component.version)}</td>
+            <td class="py-2 pr-4 break-all font-mono text-xs">${escapeText(component.revision)}</td>
+            <td class="py-2">${escapeText(component.notes)}${component.url?.startsWith('https://') ? ` <a class="text-sky-300 underline whitespace-nowrap" href="${escapeText(component.url)}" target="_blank" rel="noopener noreferrer">確認先</a>` : ''}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <details class="mt-4 rounded border border-slate-700 p-3">
+        <summary class="cursor-pointer font-semibold">Vercel APIの内訳（${snapshot.apiRoutes.reduce((count, group) => count + group.paths.length, 0)}ルート）</summary>
+        <dl class="space-y-3 mt-3 text-sm">${snapshot.apiRoutes.map(group => `<div>
+          <dt class="font-semibold">${escapeText(group.group)}（${group.paths.length}）</dt>
+          <dd class="text-slate-300">${escapeText(group.notes)}</dd>
+          <dd class="flex flex-wrap gap-x-4 font-mono text-xs text-slate-400">${group.paths.map(route => `<span>${escapeText(route)}</span>`).join('')}</dd>
+        </div>`).join('')}</dl>
+      </details>
+      <h3 class="mt-4 font-semibold">このリリースに関連する変更</h3>
+      <ul class="space-y-1 text-sm text-slate-300">${snapshot.changes.map(change => `<li>${escapeText(change.date)}　${escapeText(change.target)}　${escapeText(change.record)}</li>`).join('')}</ul>
+    </details>`).join('')}
+    <p class="text-xs text-slate-400">新しいWindowsリリースでは、公開確認後にすべての構成の値を確認して記録を追加します。個別の修正は同じリリースの変更履歴に追記します。</p>
+  </section>`;
+}

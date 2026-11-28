@@ -2838,6 +2838,24 @@ function DeveloperConversationSection({ language }: { language: Language }) {
         })
     }, [loading, timeline])
 
+    useEffect(() => {
+        const history = historyRef.current
+        if (!history || loading || typeof IntersectionObserver === 'undefined') return
+        const observer = new IntersectionObserver(entries => {
+            if (document.visibilityState !== 'visible') return
+            for (const entry of entries) {
+                const id = (entry.target as HTMLElement).dataset.announcementDisplayId
+                if (entry.isIntersecting && id) {
+                    invoke('member_mark_announcement_displayed', { id })
+                        .then(() => observer.unobserve(entry.target))
+                        .catch(() => { })
+                }
+            }
+        }, { root: history })
+        history.querySelectorAll('[data-announcement-display-id]').forEach(element => observer.observe(element))
+        return () => observer.disconnect()
+    }, [announcements, loading, timeline])
+
     const loadMessages = useCallback(async (quiet = false): Promise<boolean> => {
         if (document.visibilityState !== 'visible') return false
         if (!quiet) {
@@ -3051,8 +3069,8 @@ function DeveloperConversationSection({ language }: { language: Language }) {
                         </div>
                     ) : (
                         timeline.map((item) => item.kind === 'announcement' ? (
+                        <div key={item.key} data-announcement-display-id={item.announcement.id}>
                         <AnnouncementCard
-                            key={item.key}
                             announcement={item.announcement}
                             onReply={() => { setReplyTarget(item.announcement); setReplyDraft('') }}
                             replying={replyTarget?.id === item.announcement.id}
@@ -3065,6 +3083,7 @@ function DeveloperConversationSection({ language }: { language: Language }) {
                         >
                             {item.replies.map((message) => <ConversationMessageBubble key={message.messageId} message={message} identity={conversationIdentity} isEnglish={isEnglish} inThread />)}
                         </AnnouncementCard>
+                        </div>
                         ) : <ConversationMessageBubble key={item.key} message={item.message} identity={conversationIdentity} isEnglish={isEnglish} />)
                     )}
                 </div>

@@ -6,13 +6,14 @@ import AnnouncementCard, { announcementReplyDraft } from './AnnouncementCard';
 it('本文を読める配色で表示し、危険なHTMLやリンクを実行せず返信できる', () => {
   const onReply = vi.fn();
   const { container } = render(<AnnouncementCard announcement={{
-    id: 'mail-1', title: 'テスト投稿', body: 'やー\n**大切** [案内](https://example.com) <img src=x onerror=alert(1)>', createdAt: '2026-09-25T00:00:00Z',
+    id: 'mail-1', title: 'テスト投稿', body: 'やー\n**大切** [案内](https://example.com) https://x.com/onfstudio。 <img src=x onerror=alert(1)>', createdAt: '2026-09-25T00:00:00Z',
   }} onReply={onReply} />);
   expect(screen.getByText('やー', { exact: false })).toBeTruthy();
   expect(container.querySelector('article')?.className).toContain('bg-white');
   expect(container.querySelector('article')?.className).toContain('text-slate-900');
   expect(container.querySelector('img')).toBeNull();
   expect(screen.getByRole('link', { name: '案内' }).getAttribute('href')).toBe('https://example.com/');
+  expect(screen.getByRole('link', { name: 'https://x.com/onfstudio' }).getAttribute('href')).toBe('https://x.com/onfstudio');
   fireEvent.click(screen.getByRole('button', { name: 'このお便りに返信' }));
   expect(onReply).toHaveBeenCalledOnce();
   expect(announcementReplyDraft({ id: 'mail-1', title: 'テスト投稿', body: 'やー', createdAt: '2026-09-25T00:00:00Z' }))

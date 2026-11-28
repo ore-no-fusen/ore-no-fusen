@@ -8,15 +8,65 @@ export function announcementReplyDraft(announcement: ReceivedAnnouncement): stri
   return `お便り「${announcement.title}」（ID: ${announcement.id}）への返信:\n`;
 }
 
+async function handleLinkClick(e: React.MouseEvent<HTMLAnchorElement>, href: string) {
+  try {
+    const { open } = await import('@tauri-apps/plugin-shell');
+    e.preventDefault();
+    await open(href);
+  } catch {
+    // If running in browser or plugin-shell is unavailable, allow default navigation.
+  }
+}
+
 function renderInline(text: string) {
-  return text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g).map((part, index) => {
+  return text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s<>()"']+)/g).map((part, index) => {
     if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>;
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
     if (link) {
       try {
         const url = new URL(link[2]);
         if (url.protocol === 'https:' || url.protocol === 'http:') {
-          return <a key={index} href={url.href} target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">{link[1]}</a>;
+          return (
+            <a
+              key={index}
+              href={url.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-blue-600 underline"
+              onClick={(e) => handleLinkClick(e, url.href)}
+            >
+              {link[1]}
+            </a>
+          );
+        }
+      } catch { /* Unsupported links remain plain text. */ }
+      return part;
+    }
+    if (/^https?:\/\//i.test(part)) {
+      let urlStr = part;
+      let trailing = '';
+      const trailMatch = /([.,;:!?。、！？）)\s]+)$/.exec(urlStr);
+      if (trailMatch) {
+        trailing = trailMatch[1];
+        urlStr = urlStr.slice(0, -trailing.length);
+      }
+      try {
+        const url = new URL(urlStr);
+        if (url.protocol === 'https:' || url.protocol === 'http:') {
+          return (
+            <React.Fragment key={index}>
+              <a
+                href={url.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 underline break-all"
+                onClick={(e) => handleLinkClick(e, url.href)}
+              >
+                {url.href}
+              </a>
+              {trailing}
+            </React.Fragment>
+          );
         }
       } catch { /* Unsupported links remain plain text. */ }
     }
