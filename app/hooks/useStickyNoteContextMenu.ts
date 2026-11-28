@@ -21,7 +21,7 @@ import { STICKY_ACTION_SYMBOLS } from '@/app/utils/stickyActionSymbols';
 import { NOTE_COLORS, NOTE_FONT_SIZES } from '@/app/utils/noteAppearance';
 import { formatNewNoteTriggerLabel } from '@/app/utils/newNoteTriggerLabel';
 import { trackEvent } from '@/app/utils/analytics';
-import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
+import { trackLocalUsage, trackLocalUsageOnce } from '@/app/utils/localUsageFeatures';
 
 export async function saveBeforeDuplicate(
     getSnapshot: () => { body: string; frontmatter: string },
@@ -238,6 +238,7 @@ export function useStickyNoteContextMenu({
                     : '付箋はごみ箱へ移動しましたが、履歴の保存に失敗しました。自動整理は停止しています。付箋はごみ箱に残っています。');
             }
             await playDeleteSound();
+            trackLocalUsageOnce('note_trash');
             const win = (await import('@tauri-apps/api/window')).getCurrentWindow();
             await win.hide();
             await win.destroy();
@@ -277,6 +278,7 @@ export function useStickyNoteContextMenu({
         if (shellRef.current) {
             shellRef.current.style.setProperty('background-color', newColor, 'important');
         }
+        trackLocalUsageOnce('note_color');
     }, [updateFrontmatter, setNoteBackgroundColor, shellRef]);
 
     // 文字サイズ変更（null を渡すとグローバルに戻す）
@@ -287,6 +289,7 @@ export function useStickyNoteContextMenu({
         } else {
             setNoteFontSize(newSize);
             updateFrontmatter('fontSize', newSize);
+            trackLocalUsageOnce('note_font_size');
         }
     }, [updateFrontmatter, removeFrontmatter, setNoteFontSize, globalFontSize]);
 
@@ -367,17 +370,17 @@ export function useStickyNoteContextMenu({
                     await MenuItem.new({
                         id: 'ctx_insert_date_day',
                         text: `📅 ${dateStrWithDay}`,
-                        action: () => onInsertText?.(dateStrWithDay)
+                        action: () => { onInsertText?.(dateStrWithDay); trackLocalUsageOnce('insert_datetime'); }
                     }),
                     await MenuItem.new({
                         id: 'ctx_insert_time',
                         text: `🕒 ${timeStr}`,
-                        action: () => onInsertText?.(timeStr)
+                        action: () => { onInsertText?.(timeStr); trackLocalUsageOnce('insert_datetime'); }
                     }),
                     await MenuItem.new({
                         id: 'ctx_insert_datetime',
                         text: `📅🕒 ${dateStrWithDay} ${timeStr}`,
-                        action: () => onInsertText?.(`${dateStrWithDay} ${timeStr}`)
+                        action: () => { onInsertText?.(`${dateStrWithDay} ${timeStr}`); trackLocalUsageOnce('insert_datetime'); }
                     })
                 ];
 
@@ -440,6 +443,7 @@ export function useStickyNoteContextMenu({
                         } catch (_) { /* fallback: no position */ }
                         console.log('[StickyNote] Requesting new note creation via emit', { sourcePhysX, sourcePhysY, sourceScale });
                         await emit('fusen:request_create', { folderPath, context: 'memo', sourcePhysX, sourcePhysY, sourceScale });
+                        trackLocalUsageOnce('new_note_button');
                     } catch (e) {
                         console.error('New note request error', e);
                     }
@@ -612,6 +616,7 @@ export function useStickyNoteContextMenu({
                                 await existing.show();
                                 await existing.setSkipTaskbar(false);
                                 await existing.setFocus();
+                                trackLocalUsageOnce('note_crystallize');
                             } catch (e) {
                                 console.error('Failed to open recipe create window', e);
                             }
@@ -643,6 +648,7 @@ export function useStickyNoteContextMenu({
                                 focus: true,
                             });
                             w.once('tauri://error', (e) => console.error('[qa-create] window error', e));
+                            trackLocalUsageOnce('note_crystallize');
                         } catch (e) {
                             console.error('Failed to open QA create window', e);
                         }
@@ -673,6 +679,7 @@ export function useStickyNoteContextMenu({
                                 focus: true,
                             });
                             w.once('tauri://error', (e) => console.error('[term-create] window error', e));
+                            trackLocalUsageOnce('note_crystallize');
                         } catch (e) {
                             console.error('Failed to open term create window', e);
                         }

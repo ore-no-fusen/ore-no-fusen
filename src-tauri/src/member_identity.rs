@@ -3,13 +3,26 @@
 use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf, sync::Mutex, time::Instant};
 use chrono::{Datelike, Duration, Utc};
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use crate::state::AppState;
 
 const FEATURES: &[&str] = &["note_created", "note_edited", "tag_add", "alarm_set", "iphone_send", "iphone_receive", "search_open", "note_duplicate", "note_archive", "launcher_store", "outline_toggle", "image_attach", "web_sync", "note_read", "web_guide_open"];
 const LOCAL_ONLY_FEATURES: &[&str] = &[
     "note_pin", "window_fold", "notes_import", "manual_backup",
     "note_opacity", "markdown_save", "filename_follow", "monthly_backup", "settings_open",
+    "pool_window", "hotkey_ctrl_n", "double_modifier_trigger", "tray_new_note", "new_note_button",
+    "autostart_enable", "screen_capture", "clipboard_image_paste", "drop_image_paste",
+    "auto_save", "explicit_save", "auto_filename", "initial_vault_setup",
+    "bold_highlight", "floating_format_bar", "editor_hotkey",
+    "image_annotate", "image_crop", "image_resize",
+    "heading_format", "checklist_format", "table_format", "mermaid_diagram", "insert_datetime",
+    "note_color", "note_font_size", "startup_restore", "multi_monitor_rescue",
+    "kanban_arrange", "tag_filter", "toggle_all_notes", "quick_launcher_open",
+    "atomic_save", "backup_restore", "note_trash", "trash_cleanup_90d",
+    "vault_change", "privacy_view", "sound_effect", "language_switch",
+    "desktop_shortcut", "diagnostics_open", "note_crystallize",
+    "member_number_view", "usage_analytics_view", "feedback_hotline",
+    "developer_board", "support_developer", "update_check",
 ];
 
 fn valid_batch_feature(name: &str, local_only: bool) -> bool {
@@ -284,6 +297,52 @@ fn add_local_counts(member: &mut MemberLocal, counts: &BTreeMap<String, u64>, no
         let total = monthly_counts.entry(name.clone()).or_default();
         *total = total.saturating_add(*count).min(1_000_000_000);
     }
+}
+
+/// Records a local-only feature at most once per calendar month to avoid repeated disk writes.
+fn record_local_presence_if_missing(state: &mut AppState, feature: &str, now: chrono::DateTime<Utc>) -> bool {
+    if !LOCAL_ONLY_FEATURES.contains(&feature) {
+        return false;
+    }
+    let Some(member) = state.member.as_mut() else {
+        return false;
+    };
+    let month = now.with_timezone(&chrono::Local).format("%Y-%m").to_string();
+    if member.local_months.get(&month).and_then(|m| m.get(feature)).copied().unwrap_or(0) > 0 {
+        return false;
+    }
+    member.local_months.entry(month).or_default().insert(feature.to_string(), 1);
+    true
+}
+
+pub(crate) fn record_local_presence<R: tauri::Runtime>(app: &tauri::AppHandle<R>, feature: &str) {
+    let Some(state) = app.try_state::<Mutex<AppState>>() else {
+        return;
+    };
+    let Ok(mut g) = state.lock() else {
+        return;
+    };
+    if ensure(&mut g).is_err() {
+        return;
+    }
+    let before = match g.member.as_ref() {
+        Some(m) => m.clone(),
+        None => return,
+    };
+    if !record_local_presence_if_missing(&mut g, feature, Utc::now()) {
+        return;
+    }
+    if let Some(member) = g.member.as_ref() {
+        if persist(member).is_err() {
+            g.member = Some(before);
+        }
+    }
+}
+
+pub(crate) fn record_local_presence_async<R: tauri::Runtime>(app: tauri::AppHandle<R>, feature: &'static str) {
+    std::thread::spawn(move || {
+        record_local_presence(&app, feature);
+    });
 }
 
 #[derive(Serialize)]
@@ -1221,5 +1280,15 @@ mod consent_prompt_tests {
         assert!(should_sync_usage(&member,None,"2026-W43",&[]));
         assert_eq!(consent_status(&member,Some(false)),"denied");
         assert_eq!(consent_status(&member,Some(true)),"granted");
+    }
+    #[test]
+    fn local_presence_records_only_once_per_month() {
+        let mut state = AppState { member: Some(MemberLocal::default()), ..Default::default() };
+        let now = Utc::now();
+        assert!(record_local_presence_if_missing(&mut state, "pool_window", now));
+        assert!(!record_local_presence_if_missing(&mut state, "pool_window", now));
+        assert!(!record_local_presence_if_missing(&mut state, "unknown_feature", now));
+        let month = now.with_timezone(&chrono::Local).format("%Y-%m").to_string();
+        assert_eq!(state.member.as_ref().unwrap().local_months[&month]["pool_window"], 1);
     }
 }

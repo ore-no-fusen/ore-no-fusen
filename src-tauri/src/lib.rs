@@ -238,7 +238,7 @@ fn fusen_get_startup_state() -> String {
 }
 
 #[tauri::command]
-fn fusen_set_startup_enabled(enabled: bool) -> String {
+fn fusen_set_startup_enabled(app: AppHandle, enabled: bool) -> String {
     if !distribution::is_msix_packaged() {
         return "desktop".to_string();
     }
@@ -253,7 +253,11 @@ fn fusen_set_startup_enabled(enabled: bool) -> String {
                     .map_err(|e| e.to_string())?
                     .get()
                     .map_err(|e| e.to_string())?;
-                Ok(startup_task_state_to_string(state).to_string())
+                let state_str = startup_task_state_to_string(state).to_string();
+                if state_str == "enabled" {
+                    member_identity::record_local_presence_async(app.clone(), "autostart_enable");
+                }
+                Ok(state_str)
             } else {
                 task.Disable().map_err(|e| e.to_string())?;
                 let state = task.State().map_err(|e| e.to_string())?;
@@ -269,7 +273,7 @@ fn fusen_set_startup_enabled(enabled: bool) -> String {
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = enabled;
+        let _ = (app, enabled);
         "desktop".to_string()
     }
 }
@@ -705,6 +709,7 @@ fn fusen_restore_backup(
         app_state.notes = storage::list_notes(&recovery_str);
     }
     let _ = app.emit("settings_updated", &settings);
+    member_identity::record_local_presence_async(app, "backup_restore");
     Ok(recovery_str)
 }
 
@@ -3487,6 +3492,7 @@ pub(crate) async fn run_fusen_arrange_by_tag<R: Runtime>(
         "[ARRANGE] frontmatter update completed success={} failed={}",
         frontmatter_success_count, frontmatter_failed_count
     ));
+    member_identity::record_local_presence_async(app, "kanban_arrange");
     Ok(())
 }
 
@@ -3900,6 +3906,7 @@ async fn fusen_show_at_position(
             // win.show() で Tauri 状態を同期しないと、後続の Tauri API 呼び出し時に
             // tao が "hidden" 判定してウィンドウを非表示にするバグが発生する。
             win.show().map_err(|e| e.to_string())?;
+            member_identity::record_local_presence_async(app.clone(), "pool_window");
         } else {
             return Err(format!("window not found label={}", label));
         }
@@ -6914,6 +6921,7 @@ pub fn run() {
                         let cleanup = (|| -> Result<(), String> {
                             if fusen_trash_cleanup_status()? && maintenance::claim(&config.with_file_name("maintenance-trash.json"), &root, "trash", now)? {
                                 automatic_trash_cleanup()?;
+                                member_identity::record_local_presence_async(app.clone(), "trash_cleanup_90d");
                             }
                             Ok(())
                         })();

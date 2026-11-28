@@ -300,12 +300,14 @@ pub fn refresh_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                         if !crate::can_do_visibility_op() {
                             return;
                         }
+                        crate::member_identity::record_local_presence_async(app.clone(), "toggle_all_notes");
                         let _ = app.emit("fusen:set_all_notes_visible", false);
                     }
                     "show_all" => {
                         if !crate::can_do_visibility_op() {
                             return;
                         }
+                        crate::member_identity::record_local_presence_async(app.clone(), "toggle_all_notes");
                         let _ = app.emit("fusen:set_all_notes_visible", true);
                     }
                     id if id.starts_with("world_") => {
@@ -354,6 +356,7 @@ pub fn refresh_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     "create_note" => {
                         // [NEW] 新規作成イベント
                         eprintln!("[Tray] Creating new note...");
+                        crate::member_identity::record_local_presence_async(app.clone(), "tray_new_note");
                         if let Some(win) = app.get_webview_window("main") {
                             let _ = win.emit("fusen:create_note_from_tray", ());
                         }

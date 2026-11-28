@@ -5,7 +5,7 @@
     "sourceSection": "要求1-1　思いついた瞬間に、書ける状態になっていてほしい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "pool_window",
     "relatedEvent": "note_created",
     "connection": null,
     "countsForTitle": true
@@ -16,7 +16,7 @@
     "sourceSection": "要求1-1　思いついた瞬間に、書ける状態になっていてほしい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "hotkey_ctrl_n",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -27,7 +27,7 @@
     "sourceSection": "要求1-1　思いついた瞬間に、書ける状態になっていてほしい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "double_modifier_trigger",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -38,7 +38,7 @@
     "sourceSection": "要求1-1　思いついた瞬間に、書ける状態になっていてほしい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "tray_new_note",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -49,7 +49,7 @@
     "sourceSection": "要求1-1　思いついた瞬間に、書ける状態になっていてほしい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "new_note_button",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -60,7 +60,7 @@
     "sourceSection": "要求1-1　思いついた瞬間に、書ける状態になっていてほしい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "autostart_enable",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -71,7 +71,7 @@
     "sourceSection": "要求1-2　画面上のもの・手元のものを、そのまま付箋にしたい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "screen_capture",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -82,7 +82,7 @@
     "sourceSection": "要求1-2　画面上のもの・手元のものを、そのまま付箋にしたい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "clipboard_image_paste",
     "relatedEvent": "image_attach",
     "connection": null,
     "countsForTitle": true
@@ -93,7 +93,7 @@
     "sourceSection": "要求1-2　画面上のもの・手元のものを、そのまま付箋にしたい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "drop_image_paste",
     "relatedEvent": "image_attach",
     "connection": null,
     "countsForTitle": true
@@ -104,7 +104,7 @@
     "sourceSection": "要求1-3　書いたら、保存を考えたくない（保存忘れで消えるのが怖い）",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "auto_save",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -115,7 +115,7 @@
     "sourceSection": "要求1-3　書いたら、保存を考えたくない（保存忘れで消えるのが怖い）",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "explicit_save",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -126,7 +126,7 @@
     "sourceSection": "要求1-4　ファイル名を考えたくない",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "auto_filename",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -148,7 +148,7 @@
     "sourceSection": "要求1-5　保存場所は自分で決めたい",
     "concept": 1,
     "classification": "concept",
-    "event": null,
+    "event": "initial_vault_setup",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -162,7 +162,7 @@
     "event": null,
     "relatedEvent": null,
     "connection": "siri",
-    "countsForTitle": true
+    "countsForTitle": false
   },
   {
     "number": "F16",
@@ -170,7 +170,7 @@
     "sourceSection": "要求2-1　大事な一文を、ひと目で目立たせたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "bold_highlight",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -181,7 +181,7 @@
     "sourceSection": "要求2-1　大事な一文を、ひと目で目立たせたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "floating_format_bar",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -192,7 +192,7 @@
     "sourceSection": "要求2-1　大事な一文を、ひと目で目立たせたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "editor_hotkey",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -206,7 +206,7 @@
     "event": null,
     "relatedEvent": null,
     "connection": "pwa",
-    "countsForTitle": true
+    "countsForTitle": false
   },
   {
     "number": "F20",
@@ -214,7 +214,7 @@
     "sourceSection": "要求2-2　画像に、そのまま書き込みたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "image_annotate",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -225,7 +225,7 @@
     "sourceSection": "要求2-2　画像に、そのまま書き込みたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "image_crop",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -236,7 +236,7 @@
     "sourceSection": "要求2-2　画像に、そのまま書き込みたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "image_resize",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -269,7 +269,7 @@
     "sourceSection": "要求2-4　構造を整理して見せたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "heading_format",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -280,7 +280,7 @@
     "sourceSection": "要求2-4　構造を整理して見せたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "checklist_format",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -291,7 +291,7 @@
     "sourceSection": "要求2-4　構造を整理して見せたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "table_format",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -302,7 +302,7 @@
     "sourceSection": "要求2-4　構造を整理して見せたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "mermaid_diagram",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -313,7 +313,7 @@
     "sourceSection": "要求2-4　構造を整理して見せたい",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "insert_datetime",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -335,7 +335,7 @@
     "sourceSection": "要求2-5　付箋そのものを目立たせたい（他の窓に埋もれたくない）",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "note_color",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -357,7 +357,7 @@
     "sourceSection": "要求2-5　付箋そのものを目立たせたい（他の窓に埋もれたくない）",
     "concept": 2,
     "classification": "concept",
-    "event": null,
+    "event": "note_font_size",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -379,7 +379,7 @@
     "sourceSection": "要求3-1　PCを開いたら、いつもの場所にいてほしい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "startup_restore",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -390,7 +390,7 @@
     "sourceSection": "要求3-1　PCを開いたら、いつもの場所にいてほしい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "multi_monitor_rescue",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -415,7 +415,7 @@
     "event": null,
     "relatedEvent": null,
     "connection": "iphone",
-    "countsForTitle": true
+    "countsForTitle": false
   },
   {
     "number": "F39",
@@ -434,7 +434,7 @@
     "sourceSection": "要求3-2　家の外でも見たい・続きをしたい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "web_sync",
     "relatedEvent": "web_sync",
     "connection": "web",
     "countsForTitle": true
@@ -445,7 +445,7 @@
     "sourceSection": "要求3-3　増えても、デスクトップが散らからないでほしい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "kanban_arrange",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -456,7 +456,7 @@
     "sourceSection": "要求3-3　増えても、デスクトップが散らからないでほしい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "tag_filter",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -467,7 +467,7 @@
     "sourceSection": "要求3-3　増えても、デスクトップが散らからないでほしい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "toggle_all_notes",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -511,7 +511,7 @@
     "sourceSection": "要求3-4　昔のメモを、すぐ見つけたい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "quick_launcher_open",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -522,7 +522,7 @@
     "sourceSection": "要求3-4　昔のメモを、すぐ見つけたい",
     "concept": 3,
     "classification": "concept",
-    "event": null,
+    "event": "tag_add",
     "relatedEvent": "tag_add",
     "connection": null,
     "countsForTitle": true
@@ -544,7 +544,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "atomic_save",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -577,7 +577,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "backup_restore",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -588,7 +588,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "note_trash",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -599,7 +599,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "trash_cleanup_90d",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -621,7 +621,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "vault_change",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -632,7 +632,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "privacy_view",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": false
@@ -643,7 +643,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "sound_effect",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -654,7 +654,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "language_switch",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -665,7 +665,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "desktop_shortcut",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -687,7 +687,7 @@
     "sourceSection": "補助ブランチA：基盤（土台）",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "diagnostics_open",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -701,7 +701,7 @@
     "event": null,
     "relatedEvent": null,
     "connection": "pwa",
-    "countsForTitle": true
+    "countsForTitle": false
   },
   {
     "number": "F65",
@@ -709,7 +709,7 @@
     "sourceSection": "補助ブランチB：発展",
     "concept": 1,
     "classification": "support",
-    "event": null,
+    "event": "note_crystallize",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -720,7 +720,7 @@
     "sourceSection": "補助ブランチB：発展",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "member_number_view",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -731,7 +731,7 @@
     "sourceSection": "補助ブランチB：発展",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "usage_analytics_view",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": false
@@ -742,7 +742,7 @@
     "sourceSection": "補助ブランチB：発展",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "feedback_hotline",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -753,7 +753,7 @@
     "sourceSection": "補助ブランチB：発展",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "developer_board",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true
@@ -764,7 +764,7 @@
     "sourceSection": "補助ブランチB：発展",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "support_developer",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": false
@@ -775,7 +775,7 @@
     "sourceSection": "補助ブランチB：発展",
     "concept": 3,
     "classification": "support",
-    "event": null,
+    "event": "update_check",
     "relatedEvent": null,
     "connection": null,
     "countsForTitle": true

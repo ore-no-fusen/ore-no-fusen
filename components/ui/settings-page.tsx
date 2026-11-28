@@ -30,7 +30,7 @@ import { formatShortcutLabel, hasShortcutConflict, keyboardEventToShortcut } fro
 import { formatNewNoteTriggerLabel } from "@/app/utils/newNoteTriggerLabel"
 import { getSettingsPageText } from "@/app/utils/settingsPageText"
 import { trackDonationEvent } from "@/app/utils/analytics"
-import { trackLocalUsage } from "@/app/utils/localUsageFeatures"
+import { trackLocalUsage, trackLocalUsageOnce } from "@/app/utils/localUsageFeatures"
 import { monthlyBackupToggleChanges } from "@/app/utils/monthlyBackupSettings"
 import { playSoundPreview } from "@/app/utils/soundManager"
 import { type SoundScene } from "@/app/utils/soundPreferences"
@@ -292,19 +292,20 @@ export default function SettingsPage({ onClose, defaultTab, iphoneDriveDisconnec
                         icon={<div className="mr-3 h-4 w-4">📨</div>}
                         label={t('settings.feedback.menuTitle')}
                         isActive={activeSection === "feedback"}
-                        onClick={() => setActiveSection("feedback")}
+                        onClick={() => { setActiveSection("feedback"); trackLocalUsageOnce('feedback_hotline'); }}
                     />
                     <SidebarItem
                         icon={<Inbox className="mr-3 h-4 w-4" />}
                         label={ui.sidebar.conversation}
                         isActive={activeSection === "conversation"}
-                        onClick={() => setActiveSection("conversation")}
+                        onClick={() => { setActiveSection("conversation"); trackLocalUsageOnce('developer_board'); }}
                     />
                     <SidebarItem
                         icon={<Heart className="mr-3 h-4 w-4" />}
                         label={t('settings.support.menuTitle')}
                         isActive={false}
                         onClick={async () => {
+                            trackLocalUsageOnce('support_developer')
                             const url = getSupportPageUrl(settings.language)
                             trackDonationEvent('donation_cta_click', {
                                 donation_source: 'desktop_settings_sidebar',
@@ -1380,14 +1381,14 @@ function GeneralSection({ settings, onUpdate, t }: SectionProps) {
                         <Button
                             variant={settings.language === "ja" ? "default" : "outline"}
                             className="w-32 justify-start"
-                            onClick={() => onUpdate("language", "ja")}
+                            onClick={() => { onUpdate("language", "ja"); trackLocalUsageOnce('language_switch'); }}
                         >
                             <Globe className="mr-2 h-4 w-4" /> {isEnglish ? 'Japanese' : '日本語'}
                         </Button>
                         <Button
                             variant={settings.language === "en" ? "default" : "ghost"}
                             className="w-32 justify-start"
-                            onClick={() => onUpdate("language", "en")}
+                            onClick={() => { onUpdate("language", "en"); trackLocalUsageOnce('language_switch'); }}
                         >
                             English
                         </Button>
@@ -1441,6 +1442,7 @@ function GeneralSection({ settings, onUpdate, t }: SectionProps) {
                                 const { enable, disable } = await import("@tauri-apps/plugin-autostart")
                                 if (val) {
                                     await enable()
+                                    trackLocalUsageOnce('autostart_enable')
                                     console.log("[AutoStart] Enabled")
                                 } else {
                                     await disable()
@@ -1499,7 +1501,7 @@ function GeneralSection({ settings, onUpdate, t }: SectionProps) {
                                 : preset === 'modern'
                                     ? (isEnglish ? ' (New note / Duplicate default sound)' : '（新規作成・複製のデフォルト音）')
                                     : '';
-                            return <div key={scene} className="flex flex-wrap items-center justify-between gap-2"><Label>{label}</Label><div className="flex gap-2"><select className="h-9 rounded-md border px-2 text-sm" value={settings[key]} onChange={(event) => onUpdate(key, event.target.value)}>{presets.map((preset) => <option key={preset} value={preset}>{preset === 'standard' ? (isEnglish ? 'Default' : 'デフォルト') : preset === 'silent' ? (isEnglish ? 'None' : 'なし') : preset === 'alternate' ? (isEnglish ? 'Recommended 1' : 'おすすめ1') : `${isEnglish ? 'Recommended' : 'おすすめ'} ${(presets as readonly string[]).indexOf(preset) - 1}${sharedDefaultHint(preset)}`}</option>)}</select><Button type="button" variant="outline" size="sm" disabled={settings[key] === 'silent'} onClick={() => void playSoundPreview(scene as SoundScene, settings[key])}>{isEnglish ? 'Preview' : '試聴'}</Button></div></div>
+                            return <div key={scene} className="flex flex-wrap items-center justify-between gap-2"><Label>{label}</Label><div className="flex gap-2"><select className="h-9 rounded-md border px-2 text-sm" value={settings[key]} onChange={(event) => { onUpdate(key, event.target.value); trackLocalUsageOnce('sound_effect'); }}>{presets.map((preset) => <option key={preset} value={preset}>{preset === 'standard' ? (isEnglish ? 'Default' : 'デフォルト') : preset === 'silent' ? (isEnglish ? 'None' : 'なし') : preset === 'alternate' ? (isEnglish ? 'Recommended 1' : 'おすすめ1') : `${isEnglish ? 'Recommended' : 'おすすめ'} ${(presets as readonly string[]).indexOf(preset) - 1}${sharedDefaultHint(preset)}`}</option>)}</select><Button type="button" variant="outline" size="sm" disabled={settings[key] === 'silent'} onClick={() => { trackLocalUsageOnce('sound_effect'); void playSoundPreview(scene as SoundScene, settings[key]); }}>{isEnglish ? 'Preview' : '試聴'}</Button></div></div>
                         })}
                     </div>
                 </SettingsItemCard>
@@ -1582,6 +1584,7 @@ function DataSection({
             const folder = await invoke<string | null>("fusen_select_folder")
             if (folder) {
                 onUpdate("base_path", folder)
+                trackLocalUsageOnce('vault_change')
             }
         } catch (e) {
             console.error("フォルダ選択に失敗:", e)
@@ -2081,6 +2084,7 @@ function AboutSection({ t, language }: { t: (key: any) => string; language: Lang
                             key={link.key}
                             type="button"
                             onClick={async () => {
+                                if (link.key === 'settings.about.links.privacy') trackLocalUsageOnce('privacy_view')
                                 try {
                                     const { open } = await import('@tauri-apps/plugin-shell')
                                     await open(link.url)
@@ -3343,6 +3347,7 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
 
     const buildDiagnostics = async () => {
         setDiagLoading(true)
+        trackLocalUsageOnce('diagnostics_open')
         try {
             const { invoke } = await import('@tauri-apps/api/core')
             const { getVersion } = await import('@tauri-apps/api/app')

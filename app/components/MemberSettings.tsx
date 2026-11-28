@@ -6,6 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import LocalUsage from './LocalUsage';
 import { safeUnlisten } from '../utils/safeUnlisten';
 import { ANALYTICS_CONSENT_RECONFIRMATION_VERSION } from '../utils/analyticsConsentPrompt';
+import { trackLocalUsageOnce } from '../utils/localUsageFeatures';
 
 type MemberView = { generalNumber: number | null; analyticsSubject: string | null; environment: string; partnerStars?: number; consentPromptState?: string };
 type UsageSettings = { analytics_consent?: 'granted' | 'denied'; analytics_consent_reconfirmation_version?: number; [key: string]: unknown };
@@ -26,7 +27,7 @@ export default function MemberSettings({ language }: { language: string }) {
     let stopped = false; let dispose: (() => void) | undefined; let disposeSettings: (() => void) | undefined;
     void invoke<MemberView>('member_get').then(async v => {
       const settings=await invoke<UsageSettings>('get_settings');
-      if (!stopped) { setView(v); setChoice(settings.analytics_consent); }
+      if (!stopped) { setView(v); setChoice(settings.analytics_consent); trackLocalUsageOnce('member_number_view'); }
     }).catch(() => { if (!stopped) setError(true); });
     void listen<MemberView>('member_updated', e => { if (!stopped) setView(e.payload); }).then(fn => { if (stopped) fn(); else dispose=fn; }).catch(() => { if (!stopped) setError(true); });
     void listen<UsageSettings>('settings_updated', event => {

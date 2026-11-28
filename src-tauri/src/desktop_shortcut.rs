@@ -116,9 +116,10 @@ pub fn fusen_get_desktop_shortcut_state() -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn fusen_create_desktop_shortcut() -> Result<String, String> {
+pub fn fusen_create_desktop_shortcut(app: tauri::AppHandle) -> Result<String, String> {
     let path = shortcut_path()?;
     create_windows_shortcut(&path)?;
+    crate::member_identity::record_local_presence_async(app, "desktop_shortcut");
     Ok(path.to_string_lossy().into_owned())
 }
 

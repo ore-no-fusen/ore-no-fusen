@@ -32,7 +32,7 @@ import { useScreenCapture } from '@/app/hooks/useScreenCapture';
 import { useStickyNoteContextMenu } from '@/app/hooks/useStickyNoteContextMenu';
 import { useNoteStyles } from '@/app/hooks/useNoteStyles';
 import { trackEvent } from '@/app/utils/analytics';
-import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
+import { trackLocalUsage, trackLocalUsageOnce } from '@/app/utils/localUsageFeatures';
 import { NOTE_DRAG_CURSOR } from '@/app/utils/cursorStyles';
 import { normalizeAlarmAlwaysOnTop } from '@/app/utils/alarmAlwaysOnTop';
 
@@ -434,6 +434,7 @@ const StickyNote = memo(function StickyNote() {
                 const saved = await saveNoteContent(nextBody, rawFrontmatterForAlarmRef.current, false);
                 if (!saved) throw new Error('Image note save skipped');
                 trackEvent('feature_used', { event_category: 'usage', feature_name: 'image_attach' });
+                trackLocalUsageOnce('drop_image_paste');
                 setContent(nextBody);
                 setEditBody(nextBody);
                 setIsNewState(false);
@@ -1552,6 +1553,7 @@ const StickyNote = memo(function StickyNote() {
         setContent(newContent);
         setEditBody(newContent);
         setSavePending(true);
+        trackLocalUsageOnce('image_resize');
     };
 
     const handleAnnotationClick = useCallback(async (absPath: string) => {
@@ -1666,6 +1668,7 @@ const StickyNote = memo(function StickyNote() {
             }
         }
         await endEditing();
+        trackLocalUsageOnce('explicit_save');
     }, [endEditing]);
 
     /**
@@ -2275,14 +2278,15 @@ const StickyNote = memo(function StickyNote() {
                     isPinned={isPinned}
                     show={isHover && !isEditing}
                     isWelcome={!isEditing && (selectedFile?.context?.includes('はじめての付箋') ?? (urlPath?.includes('はじめての付箋') ?? false))}
-                    onTable={() => editorRef.current?.insertTable()}
-                    onMermaid={() => editorRef.current?.insertMermaid()}
+                    onTable={() => { editorRef.current?.insertTable(); trackLocalUsageOnce('table_format'); }}
+                    onMermaid={() => { editorRef.current?.insertMermaid(); trackLocalUsageOnce('mermaid_diagram'); }}
                     onCapture={async () => {
                         if (isCapturingRef.current) return;
                         isCapturingRef.current = true;
                         try {
                             const inserted = await captureScreen();
                             if (inserted) {
+                                trackLocalUsageOnce('screen_capture');
                                 await endEditing();
                             }
                         } finally {
@@ -2340,6 +2344,7 @@ const StickyNote = memo(function StickyNote() {
                         }
                         invoke('fusen_debug_log', { message: `[CREATE_REQ] + clicked label=${win.label} sourcePhysX=${sourcePhysX} sourcePhysY=${sourcePhysY} scale=${sourceScale} physW=${sourcePhysWidth} physH=${sourcePhysHeight}` }).catch(() => { });
                         emit('fusen:request_create', { folderPath, context: 'memo', sourcePhysX, sourcePhysY, sourceScale, sourcePhysWidth, sourcePhysHeight });
+                        trackLocalUsageOnce('new_note_button');
                     }}
                 />
             </div>
@@ -2484,10 +2489,10 @@ const StickyNote = memo(function StickyNote() {
                                 top={floatBarCoords.top}
                                 left={floatBarCoords.left}
                                 flip={floatBarCoords.flip}
-                                onBold={() => editorRef.current?.insertBold()}
-                                onHeading={() => editorRef.current?.insertHeading1()}
-                                onList={() => editorRef.current?.insertList()}
-                                onCheckbox={() => editorRef.current?.insertCheckbox()}
+                                onBold={() => { editorRef.current?.insertBold(); trackLocalUsageOnce('floating_format_bar'); }}
+                                onHeading={() => { editorRef.current?.insertHeading1(); trackLocalUsageOnce('floating_format_bar'); }}
+                                onList={() => { editorRef.current?.insertList(); trackLocalUsageOnce('floating_format_bar'); }}
+                                onCheckbox={() => { editorRef.current?.insertCheckbox(); trackLocalUsageOnce('floating_format_bar'); }}
                                 language={language}
                             />
                         )}
@@ -2687,6 +2692,7 @@ const StickyNote = memo(function StickyNote() {
                     displayUrl={annotationTarget.url}
                     language={language}
                     onSaved={(cropped) => {
+                        trackLocalUsageOnce(cropped ? 'image_crop' : 'image_annotate');
                         cropResizePathRef.current = cropped ? annotationTarget.path : null;
                         setAnnotationTarget(null);
                         setImageVersion(v => v + 1);

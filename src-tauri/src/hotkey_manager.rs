@@ -245,6 +245,7 @@ pub(crate) fn register_global_shortcuts(app: &mut tauri::App) {
                         serde_json::json!({})
                     );
                     let _ = app.emit("fusen:request_create_global", ());
+                    crate::member_identity::record_local_presence_async(app.clone(), "hotkey_ctrl_n");
                 } else if action_is_registered(HotKeyAction::Arrange, &current)
                     && current
                         .shortcuts
@@ -271,6 +272,7 @@ pub(crate) fn register_global_shortcuts(app: &mut tauri::App) {
                 {
                     logger::log_info("[Shortcut] Ctrl+P: fusen:toggle_quick_launcher emit");
                     let _ = app.emit("fusen:toggle_quick_launcher", ());
+                    crate::member_identity::record_local_presence_async(app.clone(), "quick_launcher_open");
                 } else if action_is_registered(HotKeyAction::ToggleVisibility, &current)
                     && current
                         .shortcuts
@@ -286,6 +288,7 @@ pub(crate) fn register_global_shortcuts(app: &mut tauri::App) {
                     NOTES_HIDDEN.store(!is_hidden, Ordering::SeqCst);
                     let visible = is_hidden; // was hidden → now show (true)
                     let _ = app.emit("fusen:set_all_notes_visible", visible);
+                    crate::member_identity::record_local_presence_async(app.clone(), "toggle_all_notes");
 
                     logger::log_info(&format!(
                         "[Shortcut] Ctrl+Shift+H pressed. Notes now {}.",

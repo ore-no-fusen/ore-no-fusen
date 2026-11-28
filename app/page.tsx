@@ -36,7 +36,7 @@ import ErrorBoundary from './components/ErrorBoundary'; // [NEW] エラー境界
 import { useUpdateCheck } from './hooks/useUpdateCheck';
 import { isStoreMigrationBridgeVersion } from './utils/storeMigration';
 import { trackEvent } from './utils/analytics';
-import { trackLocalUsage } from './utils/localUsageFeatures';
+import { trackLocalUsage, trackLocalUsageOnce } from './utils/localUsageFeatures';
 import { useMainWindowResizePolicy, calcSettingsWindowSize } from './hooks/useMainWindowResizePolicy';
 import { useFeedbackConversationUnreadCheck } from './hooks/useFeedbackConversationUnreadCheck';
 import { shouldShowAnalyticsConsentPrompt, useAnalyticsConsentPromptPostponed, useAnalyticsConsentPromptEligibility } from './hooks/useAnalyticsConsentPrompt';
@@ -796,8 +796,11 @@ function OrchestratorContent() {
                 const top = mon.workArea.position.y / sourceMeta.scale;
                 const right = left + mon.workArea.size.width / sourceMeta.scale;
                 const bottom = top + mon.workArea.size.height / sourceMeta.scale;
-                x = Math.min(Math.max(x, left), Math.max(left, right - 400));
-                clampedY = Math.min(Math.max(clampedY, top), Math.max(top, bottom - 300));
+                const clampedX = Math.min(Math.max(x, left), Math.max(left, right - 400));
+                const nextY = Math.min(Math.max(clampedY, top), Math.max(top, bottom - 300));
+                if (clampedX !== x || nextY !== clampedY) trackLocalUsageOnce('multi_monitor_rescue');
+                x = clampedX;
+                clampedY = nextY;
               }
             } catch (_) {}
             return { x, y: clampedY, width: 400, height: 300 };
@@ -1990,6 +1993,7 @@ function OrchestratorContent() {
                   logStartupStep('6/6', startupResult.missing.length === 0
                     ? '起動完了: すべての付箋を表示しました'
                     : `起動完了: 準備済み${startupResult.ready.length}件だけを表示しました`);
+                  trackLocalUsageOnce('startup_restore');
                   startPoolReplenishInBackground();
                 } catch (e) {
                   log(`[起動処理] 一括表示エラー: ${e}`);
@@ -2493,6 +2497,7 @@ function OrchestratorContent() {
         // リロードせずに状態を同期してダッシュボードへ移行
         await syncState();
         setSetupRequired(false);
+        trackLocalUsageOnce('initial_vault_setup');
 
         // メインウィンドウを隠す（UI改善: デスクトップには付箋だけ残す）
         try {
