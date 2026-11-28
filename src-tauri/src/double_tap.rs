@@ -296,6 +296,7 @@ mod windows_hook {
                     logger::log_info(&format!("[Shortcut] double tap fired → {} emit", event));
                 }
                 let _ = app_handle.emit(event, ());
+                crate::member_identity::record_local_presence_async(app_handle.clone(), "double_modifier_trigger");
             }
         });
 

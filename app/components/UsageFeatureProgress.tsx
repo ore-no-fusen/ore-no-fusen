@@ -4,16 +4,20 @@ import { getUsageAchievement, type FeatureAvailability } from './usageAchievemen
 import { usageConcepts } from './usageConcepts';
 
 type Counts = Record<string, number>;
+export type ConnectionStates = Partial<Record<'siri' | 'pwa' | 'iphone' | 'web', FeatureAvailability>>;
 
-export default function UsageFeatureProgress({ en, months, legacy, selected }: {
+export default function UsageFeatureProgress({ en, months, legacy, selected, connections = {} }: {
   en: boolean;
   months: Record<string, Counts>;
   legacy: Counts;
   selected?: Counts;
+  connections?: ConnectionStates;
 }) {
   const records = [...Object.values(months), legacy];
-  const availability = new Map<string, FeatureAvailability>(catalog.map(feature =>
-    [feature.number, feature.connection ? 'unknown' : 'available']));
+  const availability = new Map<string, FeatureAvailability>(catalog.map(feature => {
+    const key = feature.connection as keyof ConnectionStates | null;
+    return [feature.number, key ? (connections[key] ?? 'unknown') : 'available'];
+  }));
   const used = new Set(catalog.filter(feature =>
     feature.event && records.some(counts => (counts[feature.event!] ?? 0) > 0))
     .map(feature => feature.number));
@@ -52,6 +56,12 @@ export default function UsageFeatureProgress({ en, months, legacy, selected }: {
                 selected && Object.hasOwn(selected, item.event)
                   ? `${selected[item.event].toLocaleString(en ? 'en' : 'ja')}${en ? ' uses' : '回'}`
                   : (en ? 'No recorded use for this period' : '表示期間の記録なし')
+              ) : item.connection ? (
+                availability.get(item.number) === 'available'
+                  ? (en ? 'Connected (runs on external device)' : '連携済み（外部端末で動作）')
+                  : availability.get(item.number) === 'unavailable'
+                    ? (en ? 'Not connected yet' : '未連携（設定で有効化）')
+                    : (en ? 'Connection check pending' : '連携の確認待ち')
               ) : (en ? 'Tracking not available yet' : '計測準備中')}
             </span>
           </li>)}

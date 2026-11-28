@@ -4,8 +4,8 @@ import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { flushMemberFeatureQueue } from '../utils/memberUsageQueue';
 import MonthlyUsageChart from './MonthlyUsageChart';
-import UsageFeatureProgress from './UsageFeatureProgress';
-import { isLocalOnlyUsageFeature } from '../utils/localUsageFeatures';
+import UsageFeatureProgress, { type ConnectionStates } from './UsageFeatureProgress';
+import { isLocalOnlyUsageFeature, trackLocalUsageOnce } from '../utils/localUsageFeatures';
 import { usageConcepts } from './usageConcepts';
 
 type Counts = Record<string, number>;
@@ -16,6 +16,7 @@ export default function LocalUsage({ en, registered }: {
   registered: boolean;
 }) {
   const [report, setReport] = useState<Report>();
+  const [connections, setConnections] = useState<ConnectionStates>({});
   const [month, setMonth] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -32,8 +33,24 @@ export default function LocalUsage({ en, registered }: {
     setStatus('');
     try {
       await flushMemberFeatureQueue();
-      const next = await invoke<Report>('member_local_usage');
+      const [next, accountResult, devicesResult] = await Promise.all([
+        invoke<Report>('member_local_usage'),
+        invoke<{ emailAddress?: string } | null>('fusen_get_google_account').then(
+          value => ({ ok: true as const, connected: Boolean(value?.emailAddress) }),
+          () => ({ ok: false as const, connected: false }),
+        ),
+        invoke<unknown[]>('fusen_list_push_devices').then(
+          value => ({ ok: true as const, connected: Array.isArray(value) && value.length > 0 }),
+          () => ({ ok: false as const, connected: false }),
+        ),
+      ]);
+      const google = accountResult.ok ? (accountResult.connected ? 'available' : 'unavailable') : 'unknown';
+      const iphone = accountResult.ok && devicesResult.ok
+        ? (accountResult.connected && devicesResult.connected ? 'available' : 'unavailable')
+        : (accountResult.ok && !accountResult.connected ? 'unavailable' : 'unknown');
+      setConnections({ web: google, pwa: google, iphone, siri: iphone });
       setReport(next);
+      trackLocalUsageOnce('usage_analytics_view');
       setMonth(previous => {
         if (Object.hasOwn(next.months, previous) || (previous === 'legacy' && Object.keys(next.legacy).length)) return previous;
         return Object.keys(next.months).sort().at(-1) ?? (Object.keys(next.legacy).length ? 'legacy' : '');
@@ -66,7 +83,7 @@ export default function LocalUsage({ en, registered }: {
     <button disabled={busy} onClick={() => void load()} className="mt-3 rounded border px-3 py-2 text-sm">{en ? 'Show current counts' : '現在の回数を表示する'}</button>
     {report && !counts && <p className="mt-3 text-sm">{en ? 'No usage recorded yet.' : '利用回数はまだ記録されていません。'}</p>}
     {report && months.length > 0 && <MonthlyUsageChart en={en} counts={report.months} />}
-    {report && <UsageFeatureProgress en={en} months={report.months} legacy={legacy} selected={counts} />}
+    {report && <UsageFeatureProgress en={en} months={report.months} legacy={legacy} selected={counts} connections={connections} />}
     {counts && <div className="mt-4">
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
         {en ? 'Period shown in table' : '明細に表示する月'}

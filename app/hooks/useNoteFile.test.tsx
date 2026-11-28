@@ -6,7 +6,7 @@ const { save, read } = vi.hoisted(() => ({save:vi.fn(),read:vi.fn()}));
 vi.mock('@/app/api/notes',()=>({readNote:read,saveNote:save}));
 vi.mock('@sentry/nextjs',()=>({captureMessage:vi.fn()}));
 vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
-vi.mock('@/app/utils/localUsageFeatures',()=>({trackLocalUsage:vi.fn()}));
+vi.mock('@/app/utils/localUsageFeatures',()=>({trackLocalUsage:vi.fn(),trackLocalUsageOnce:vi.fn()}));
 beforeEach(()=>{save.mockReset();read.mockReset();vi.mocked(trackLocalUsage).mockClear();vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(console,'error').mockImplementation(()=>{});});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 describe('save completion for feature usage',()=>{

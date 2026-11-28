@@ -12,6 +12,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { getTranslation, type Language } from '@/lib/i18n';
 import { safeUnlisten } from '@/app/utils/safeUnlisten';
+import { trackLocalUsageOnce } from '@/app/utils/localUsageFeatures';
 
 type UseUpdateCheckOptions = {
     isMainWindow: boolean;
@@ -60,6 +61,7 @@ export function useUpdateCheck({ isMainWindow }: UseUpdateCheckOptions): UseUpda
         if (!isMainWindow) return;
         const checkForUpdate = async () => {
             try {
+                trackLocalUsageOnce('update_check');
                 const distributionKind = await invoke<string>('fusen_get_distribution_info');
                 if (distributionKind === 'msix') {
                     setStoreUpdateAvailable(await invoke<boolean>('fusen_check_store_update'));

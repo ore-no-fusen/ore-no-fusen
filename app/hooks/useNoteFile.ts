@@ -12,7 +12,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import { invoke } from '@tauri-apps/api/core';
 import { readNote, saveNote, Note, NoteMeta } from '@/app/api/notes';
-import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
+import { trackLocalUsage, trackLocalUsageOnce } from '@/app/utils/localUsageFeatures';
 import { splitFrontMatter, updateFrontmatterValue, removeFrontmatterKey } from '@/app/utils/splitFrontMatter';
 import { pathsEqual } from '@/app/utils/pathUtils';
 
@@ -236,6 +236,14 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
         try {
             const newPath = await saveNote(currentPath, body, frontmatter, allowRename);
             trackLocalUsage('markdown_save');
+            trackLocalUsageOnce('atomic_save');
+            trackLocalUsageOnce('auto_save');
+            if (isNewRef.current) trackLocalUsageOnce('auto_filename');
+            if (/\*\*[^*\n]+\*\*/.test(body)) trackLocalUsageOnce('bold_highlight');
+            if (/^#{1,6}\s+\S/m.test(body)) trackLocalUsageOnce('heading_format');
+            if (/^- \[[ xX]\]\s/m.test(body)) trackLocalUsageOnce('checklist_format');
+            if (/^\|.+\|$/m.test(body)) trackLocalUsageOnce('table_format');
+            if (/```mermaid/m.test(body)) trackLocalUsageOnce('mermaid_diagram');
             // Commit before React renders or another queued save starts.
             pathRef.current = newPath;
 

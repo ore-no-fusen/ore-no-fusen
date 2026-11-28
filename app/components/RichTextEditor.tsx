@@ -24,6 +24,7 @@ import type { Language } from '@/lib/i18n';
 import { moveCollapsedLines, moveOutlineSubtree, parseOutline } from '../utils/outline';
 import { indentSelectedLines, outdentSelectedLines } from '../utils/editorIndent';
 import { editorOutlineExtension, refreshEditorOutline } from '../utils/editorOutline';
+import { trackLocalUsageOnce } from '../utils/localUsageFeatures';
 
 export const IMAGE_WIDGET_CLICK_EVENT = 'fusen:image-widget-click';
 export const getLogicalLineSelectionFallback = (state: EditorState, head: number, forward: boolean): number | null => {
@@ -1258,6 +1259,7 @@ const RichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorProps>((props
                                         selection: { anchor: from, head: from + newText.length }
                                     });
                                 }
+                                trackLocalUsageOnce('editor_hotkey');
                                 return true;
                             }
                         },
@@ -1285,6 +1287,7 @@ const RichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorProps>((props
                                     }
                                 }
                                 view.dispatch({ changes });
+                                trackLocalUsageOnce('editor_hotkey');
                                 return true;
                             }
                         },
@@ -1313,6 +1316,7 @@ const RichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorProps>((props
                                     }
                                 }
                                 view.dispatch({ changes });
+                                trackLocalUsageOnce('editor_hotkey');
                                 return true;
                             }
                         },
@@ -1343,6 +1347,7 @@ const RichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorProps>((props
                                     }
                                 }
                                 view.dispatch({ changes });
+                                trackLocalUsageOnce('editor_hotkey');
                                 return true;
                             }
                         },
@@ -1511,6 +1516,7 @@ const RichTextEditor = forwardRef<RichTextEditorRef, RichTextEditorProps>((props
                                                     } : undefined,
                                                     effects: removePendingImage.of(pendingImage.id),
                                                 });
+                                                trackLocalUsageOnce('clipboard_image_paste');
                                                 // 正式画像の asset URL 変換中に一瞬消えないよう少しだけ保持する。
                                                 window.setTimeout(() => URL.revokeObjectURL(pendingImage.objectUrl), 1000);
                                             })

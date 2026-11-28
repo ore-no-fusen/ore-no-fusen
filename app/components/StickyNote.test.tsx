@@ -15,7 +15,7 @@ import StickyNote from './StickyNote';
 import { MenuItem } from '@tauri-apps/api/menu';
 import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
 
-vi.mock('@/app/utils/localUsageFeatures', () => ({ trackLocalUsage: vi.fn() }));
+vi.mock('@/app/utils/localUsageFeatures', () => ({ trackLocalUsage: vi.fn(), trackLocalUsageOnce: vi.fn() }));
 
 const { mockArchiveMenuPopup, mockEventHandlers, mockPlatformEmit, mockCloseHandlers } = vi.hoisted(() => ({
     mockArchiveMenuPopup: vi.fn(),

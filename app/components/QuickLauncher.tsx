@@ -30,6 +30,7 @@ import { playPinToggleSound } from '../utils/pinToggleSound';
 import { LAUNCHER_SHELF_CHANGED_EVENT, shouldReloadLauncherForEvent } from '../utils/launcherEvents';
 import { useSettings } from '@/lib/settings-store';
 import { getTranslation, type Language } from '@/lib/i18n';
+import { trackLocalUsageOnce } from '../utils/localUsageFeatures';
 
 type LauncherTabConfig = {
     key: LauncherTab;
@@ -378,6 +379,7 @@ export default function QuickLauncher() {
         setContextMenu(null);
         inputRef.current?.focus();
         setLauncherTagFilter(activeTab, tag).catch(() => {});
+        trackLocalUsageOnce('tag_filter');
     }, [activeTab]);
 
     useEffect(() => {
