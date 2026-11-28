@@ -8,14 +8,16 @@ let retryBatch: { batchId: string; counts: Record<string, number>; localOnly?: t
 let retryTimer: number | undefined;
 let generation = 0;
 let flushing: Promise<void> | undefined;
-let flushScheduled = false;
+const SAVE_INTERVAL_MS = 3_000;
+let saveTimer: number | undefined;
 
 async function flush() {
   if (flushing) return flushing;
-  flushing = flushOnce().finally(() => {
-    flushing = undefined;
-    if (!retryBatch && (pending.size > 0 || localPending.size > 0 || weeklyPending.size > 0)) void flush();
-  });
+  flushing = (async () => {
+    do {
+      await flushOnce();
+    } while (!retryBatch && (pending.size > 0 || localPending.size > 0 || weeklyPending.size > 0));
+  })().finally(() => { flushing = undefined; });
   return flushing;
 }
 
@@ -47,14 +49,20 @@ async function flushOnce() {
 export function countMemberFeature(feature: string, mode: 'both' | 'local' | 'weekly' = 'both') {
   const target = mode === 'local' ? localPending : mode === 'weekly' ? weeklyPending : pending;
   target.set(feature, (target.get(feature) ?? 0) + 1);
-  if (!flushScheduled) {
-    flushScheduled = true;
-    queueMicrotask(() => { flushScheduled = false; void flush(); });
+  if (saveTimer === undefined && retryTimer === undefined) {
+    saveTimer = window.setTimeout(() => {
+      saveTimer = undefined;
+      void flush();
+    }, SAVE_INTERVAL_MS);
   }
 }
 
-export function flushMemberFeatureQueue() {
-  return flush();
+export async function flushMemberFeatureQueue() {
+  if (saveTimer !== undefined) {
+    window.clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
+  await flush();
 }
 
 export function stopSharingMemberFeatures() {
@@ -75,5 +83,6 @@ export function clearMemberFeatureQueue() {
   retryBatch = undefined;
   if (retryTimer !== undefined) window.clearTimeout(retryTimer);
   retryTimer = undefined;
-  flushScheduled = false;
+  if (saveTimer !== undefined) window.clearTimeout(saveTimer);
+  saveTimer = undefined;
 }
