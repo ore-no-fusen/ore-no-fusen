@@ -146,6 +146,21 @@ describe('AnalyticsLoader low-impact scheduling', () => {
     expect(invokeMock).not.toHaveBeenCalledWith('member_share_local_usage', expect.anything());
   });
 
+  it('flushes queued counters when a note window becomes hidden', async () => {
+    windowLabel.value = 'note-2';
+    (window as any).__TAURI_INTERNALS__ = {};
+    render(<AnalyticsLoader isTauriBuild/>);
+    await vi.advanceTimersByTimeAsync(0);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      trackEvent('feature_used', {feature_name: 'note_edited'});
+      expect(invokeMock).not.toHaveBeenCalledWith('member_record_batch', expect.anything());
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(invokeMock).toHaveBeenCalledWith('member_record_batch', expect.objectContaining({counts:{note_edited:1}}));
+    } finally { visibility.mockRestore(); }
+  });
+
   it('does nothing when TAURI_DEV is set in a browser without a Tauri window', async()=>{
     getCurrentWindowMock.mockImplementation(() => { throw new Error('Tauri window is unavailable'); });
     render(<AnalyticsLoader isTauriBuild/>);
