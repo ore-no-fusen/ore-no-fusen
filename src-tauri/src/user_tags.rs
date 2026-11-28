@@ -975,6 +975,9 @@ mod tests {
         let registry = dir.path().join("catalog.json");
         let active = fixture(&base, "note.md");
         let archived = fixture(&base, "tags/仕事/saved.md");
+        let assets = archived.parent().unwrap().join("assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(assets.join("a.png"), b"test-image").unwrap();
         let qa = fixture(&base, "QA/question.md");
         let trash = fixture(&base, "Trash/deleted.md");
         let outside = fixture(&other_base, "other.md");
@@ -982,7 +985,14 @@ mod tests {
         let result = change_at(&registry, &base, "仕事", None).unwrap();
         assert_eq!(result.changed, 3);
         assert!(result.failed.is_empty());
-        for path in [active, archived, qa] {
+        assert!(!archived.exists());
+        let moved = base.join("Archive/saved.md");
+        let moved_body = std::fs::read_to_string(&moved).unwrap();
+        let moved_asset = moved_body.split("![画像](").nth(1).unwrap().split(')').next().unwrap();
+        assert_eq!(tags_in(&moved_body), vec!["shortcut"]);
+        assert!(moved_body.contains("未保存と混同しない本文"));
+        assert_eq!(std::fs::read(moved.parent().unwrap().join(moved_asset)).unwrap(), b"test-image");
+        for path in [active, qa] {
             let after = std::fs::read_to_string(path).unwrap();
             assert_eq!(tags_in(&after), vec!["shortcut"]);
             assert_eq!(logic::split_frontmatter(&after).1, logic::split_frontmatter(&original).1);
