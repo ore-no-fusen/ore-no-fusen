@@ -15,10 +15,25 @@ function setup(menu: boolean) {
     return { changed, error };
 }
 describe('launcher tag management', () => {
+    it('opens all tags directly, searches and separates used and unused tags', async () => {
+        api.catalog.mockResolvedValue({ tags: ['保管中', '未使用'], counts: { 保管中: 1 }, pending: null });
+        setup(false);
+        fireEvent.click(screen.getByRole('button', { name: 'タグ管理' }));
+        expect(await screen.findByText('保管中')).toBeTruthy();
+        expect(screen.getByText('未使用')).toBeTruthy();
+        fireEvent.change(screen.getByRole('textbox', { name: 'タグを検索' }), { target: { value: '保管' } });
+        expect(screen.queryByText('未使用')).toBeNull();
+        fireEvent.change(screen.getByRole('textbox', { name: 'タグを検索' }), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: /未使用タグを整理/ }));
+        expect(screen.queryByText('保管中')).toBeNull();
+        expect(screen.getByText('未使用')).toBeTruthy();
+    });
     it('creates an unused tag and refreshes without assigning it to any note', async () => {
         api.create.mockResolvedValue(undefined);
         const { changed } = setup(false);
         fireEvent.click(screen.getByRole('button', { name: 'タグを追加' }));
+        expect(await screen.findByRole('dialog', { name: 'タグを追加' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'タグの名前変更・削除・未使用整理' })).toBeNull();
         fireEvent.change(await screen.findByRole('textbox'), { target: { value: '旅行' } });
         fireEvent.click(screen.getByRole('button', { name: '保存' }));
         await waitFor(() => expect(api.create).toHaveBeenCalledWith('旅行'));
@@ -30,14 +45,32 @@ describe('launcher tag management', () => {
         const { changed } = setup(true);
         fireEvent.click(screen.getByRole('menuitem', { name: 'タグを削除（すべての付箋から外す）' }));
         expect(await screen.findByText(/3件の付箋から外します/)).toBeTruthy();
+        expect(screen.getByText(/対象付箋は、ほかのタグを残してArchiveに移します/)).toBeTruthy();
         expect(api.remove).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('button', { name: '削除' }));
         await waitFor(() => expect(changed).toHaveBeenCalledWith('test', undefined));
+    });
+    it('requires confirmation before merging into an existing tag and lets the user go back', async () => {
+        api.catalog.mockResolvedValue({ tags: ['test', '既存'], counts: { test: 2, 既存: 1 }, pending: null });
+        api.rename.mockResolvedValue({ changed: 2, failed: [] });
+        setup(true);
+        fireEvent.click(screen.getByRole('menuitem', { name: 'タグ名を変更' }));
+        fireEvent.change(await screen.findByRole('textbox'), { target: { value: '既存' } });
+        fireEvent.click(screen.getByRole('button', { name: '保存' }));
+        expect(await screen.findByRole('alertdialog', { name: 'タグ統合の確認' })).toBeTruthy();
+        expect(api.rename).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: '戻る' }));
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(api.rename).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: '保存' }));
+        fireEvent.click(screen.getByRole('button', { name: '統合する' }));
+        await waitFor(() => expect(api.rename).toHaveBeenCalledWith('test', '既存', true));
     });
     it('keeps the current filter on partial rename and offers recovery', async () => {
         api.rename.mockResolvedValue({ changed: 2, failed: ['移動した付箋'] });
         const { changed } = setup(true);
         fireEvent.click(screen.getByRole('menuitem', { name: 'タグ名を変更' }));
+        expect(await screen.findByText(/保管フォルダーも変更します/)).toBeTruthy();
         fireEvent.change(await screen.findByRole('textbox'), { target: { value: '調査' } });
         api.catalog.mockResolvedValue({ tags: ['test', '調査'], counts: { test: 1 }, pending: { old: 'test', new: '調査', targets: [], completed: [] } });
         fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -69,8 +102,7 @@ describe('launcher tag management', () => {
 });
 
 async function openUnusedManager() {
-    fireEvent.click(screen.getByRole('button', { name: 'タグを追加' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'タグの名前変更・削除・未使用整理' }));
+    fireEvent.click(screen.getByRole('button', { name: 'タグ管理' }));
     fireEvent.click(await screen.findByRole('button', { name: /未使用タグを整理/ }));
 }
 describe('unused tag cleanup', () => {

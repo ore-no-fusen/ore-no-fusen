@@ -8,6 +8,18 @@ type UsageFeatureCount = {count:number;activeDays:string[];lastUsedDay:string;fi
 type UsageHistoryWeek = { week: string; schema: number; appVersion: string; features: Record<string,UsageFeatureCount>; days: Record<string,{observedAt?:string|null;observedThrough?:string|null;supportedFeatures?:string[];features:Record<string,UsageFeatureCount>}>; measurementStartedAt?: string|null; supportedFeatures: string[] };
 
 const featureNames = new Set(['note_created', 'note_edited', 'tag_add', 'alarm_set', 'iphone_send', 'iphone_receive', 'search_open', 'note_duplicate', 'note_archive', 'launcher_store', 'outline_toggle', 'image_attach', 'web_sync', 'note_read', 'web_guide_open']);
+function validLocalCounts(value: unknown): value is Record<string, number> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && Object.entries(value).every(([name, count]) => featureNames.has(name)
+      && typeof count === 'number' && Number.isSafeInteger(count) && count >= 1 && count <= 1_000_000_000);
+}
+
+function mergeLocalCounts(previous: Record<string, number> | undefined, next: Record<string, number>) {
+  const merged = { ...previous };
+  for (const [name, count] of Object.entries(next)) merged[name] = Math.max(merged[name] ?? 0, count);
+  return merged;
+}
+
 const isoInstant = (value: unknown): value is string => typeof value==='string' && Number.isFinite(Date.parse(value));
 const isoDay = (value: unknown): value is string => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0,10)===value;
 function minInstant(...values:(string|null|undefined)[]) {return values.filter(isoInstant).sort((a,b)=>Date.parse(a!)-Date.parse(b!))[0]??undefined;}
@@ -40,6 +52,7 @@ function usageSnapshot(week: unknown, features: unknown, consent: unknown, openM
 function matchesServerAudience(segment: string, number: number): boolean {
   if (segment === 'all' || segment === 'feature_active' || segment === 'feature_inactive') return true;
   if (segment === 'iphone_week_unused') return true;
+  if (segment === 'postponed' || segment === 'not_presented' || segment === 'unanswered' || segment === 'disabled') return true;
   if (/^feature_week_(used|unused):(note_created|note_edited|tag_add|alarm_set|iphone_send|iphone_receive|search_open|note_duplicate|note_archive|outline_toggle|image_attach|web_sync|note_read|web_guide_open)$/.test(segment)) return true;
   if (segment === 'veteran') return number < 10050;
   if (segment === 'newcomer') return number >= 10100;
@@ -96,7 +109,7 @@ export class MemberService {
       paidNumber: member.value.paidNumber,
     };
   }
-  async heartbeat(auth: Credentials, week?: unknown, features?: unknown, consent?: unknown, openMinutes?: unknown, appVersion?: unknown, usageSchema?: unknown) {
+  async heartbeat(auth: Credentials, week?: unknown, features?: unknown, consent?: unknown, openMinutes?: unknown, appVersion?: unknown, usageSchema?: unknown, includeAnnouncements = true, reads?: unknown) {
     if (appVersion !== undefined && (typeof appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(appVersion) || appVersion.length > 32)) {
       throw new FeedbackRequestError('Invalid app version', 400);
     }
@@ -122,8 +135,47 @@ export class MemberService {
     }
     if (!member) throw new FeedbackRequestError('Heartbeat update busy; retry later', 503);
 
-    return { lastSeenAt: today, announcements: await this.announcementsFor(member.value) };
+    let acknowledgedReads: string[] | undefined;
+    if (reads !== undefined && this.db.createReceipts) {
+      try {
+        acknowledgedReads = await this.saveAnnouncementReads(member.value, reads);
+      } catch {
+        // The member report succeeded. Unacknowledged receipts stay pending on the PC.
+      }
+    }
+    return { acknowledgedReads, lastSeenAt: today, announcements: includeAnnouncements ? await this.announcementsFor(member.value) : [] };
   }
+  private async saveAnnouncementReads(member: Member, input: unknown) {
+    if (!Array.isArray(input) || input.length === 0 || input.length > 20) return [];
+    const now = this.now().getTime();
+    const retentionMs = 90 * 86_400_000;
+    const reads = new Map<string, string>();
+    for (const item of input) {
+      if (!item || typeof item.id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(item.id) || !isoInstant(item.displayedAt)) continue;
+      const time = Date.parse(item.displayedAt);
+      if (time < now - retentionMs || time > now + 300_000) continue;
+      reads.set(item.id.toLowerCase(), new Date(time).toISOString());
+    }
+    const letters = await Promise.all([...reads].map(async ([id, displayedAt]) => ({
+      id, displayedAt, row: await this.db.get<{ segment: string; createdAt: string }>(`announcements/${id}`),
+    })));
+    const changes = letters.flatMap(({ id, displayedAt, row }) => {
+      const letter = row?.value;
+      if (!letter || letter.segment.startsWith('member:') || !matchesServerAudience(letter.segment, member.generalNumber)
+          || Date.parse(letter.createdAt) < Date.parse(member.registeredAt) || Date.parse(letter.createdAt) > Date.parse(displayedAt)) return [];
+      return [{
+        path: `announcements/${id}/announcement_reads/${member.generalNumber}`,
+        value: { generalNumber: member.generalNumber, displayedAt },
+        version: null,
+        expiresAt: new Date(Date.parse(displayedAt) + retentionMs).toISOString(),
+      }];
+    });
+    const saved = changes.length ? await this.db.createReceipts!(changes) : [];
+    const savedIds = new Set(saved.map(path => path.split('/')[1]));
+    const attempted = new Set(changes.map(change => change.path.split('/')[1]));
+    return [...reads.keys()].filter(id => !attempted.has(id) || savedIds.has(id));
+  }
+
   async announcements(auth: Credentials) {
     const member = await this.authenticate(auth);
     return { announcements: await this.announcementsFor(member.value) };
@@ -157,6 +209,30 @@ export class MemberService {
 
     return announcements;
   }
+  async shareLocalUsage(auth: Credentials, reporterId: unknown, counts: unknown, months: unknown = {}) {
+    if (typeof reporterId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(reporterId)
+      || !months || typeof months !== 'object' || Array.isArray(months)) {
+      throw new FeedbackRequestError('Invalid local usage report', 400);
+    }
+    const entries = Object.entries(months);
+    if (!validLocalCounts(counts) || (!entries.length && !Object.keys(counts).length)
+      || entries.some(([month, values]) => !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !validLocalCounts(values) || !Object.keys(values).length)) {
+      throw new FeedbackRequestError('Invalid local usage counts', 400);
+    }
+    await this.authenticate(auth);
+    const path = `local_usage_reports/${auth.memberId}_${reporterId}`;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const current = await this.db.get<{ counts: Record<string, number>; months?: Record<string, Record<string, number>> }>(path);
+      const mergedMonths = { ...current?.value.months };
+      for (const [month, values] of entries) mergedMonths[month] = mergeLocalCounts(mergedMonths[month], values as Record<string, number>);
+      if (Object.keys(mergedMonths).length > 1200) throw new FeedbackRequestError('Too many usage months', 400);
+      const value = { counts: mergeLocalCounts(current?.value.counts, counts),
+        ...(Object.keys(mergedMonths).length ? { months: mergedMonths } : {}) };
+      if (await this.db.commit([{ path, value, version: current?.version ?? null }])) return { saved: true };
+    }
+    throw new FeedbackRequestError('Local usage update busy; retry later', 503);
+  }
+
   async recordUsage(auth: Credentials, week: unknown, features: unknown, consent: unknown, openMinutes: unknown, usageSchema?: unknown, history?: unknown, reporterId?: unknown, firstUseAt?: unknown, consentStatus?: unknown) {
     if((consentStatus==='unknown'||consentStatus==='not_presented'||consentStatus==='unanswered'||consentStatus==='postponed')&&week===undefined&&features===undefined&&consent===undefined&&openMinutes===undefined) {
       for(let attempt=0;attempt<4;attempt++) {
@@ -207,8 +283,11 @@ export class MemberService {
     throw new FeedbackRequestError('Usage update busy; retry later', 503);
   }
   private async clearUsageHistory(analyticsSubject:string) {
-    const histories=await this.db.list<{analyticsSubject?:string}>('usage_history');
-    await this.db.remove(histories.filter(row=>row.path.startsWith(`usage_history/${analyticsSubject}_`)).map(row=>row.path));
+    // Delete only this member's history documents. listPaths resolves the
+    // member's document names by prefix, so the cost no longer grows with
+    // the total number of members' history documents.
+    const paths=await this.db.listPaths('usage_history',`${analyticsSubject}_`);
+    await this.db.remove(paths);
   }
   async linkConversation(auth: Credentials, conversationId: unknown, conversationSecret: unknown) {
     if (typeof conversationId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(conversationId) || typeof conversationSecret !== 'string' || !/^[a-zA-Z0-9_-]{32,200}$/.test(conversationSecret)) throw new FeedbackRequestError('Invalid conversation credentials',400);

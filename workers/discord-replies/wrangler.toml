@@ -37,7 +37,7 @@ workers_dev = false
 INGEST_ENVIRONMENT = "development"
 
 [env.development.triggers]
-crons = ["* * * * *"]
+crons = []
 
 [[env.development.durable_objects.bindings]]
 name = "INGEST_COORDINATOR"

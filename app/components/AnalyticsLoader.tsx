@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { safeUnlisten } from '../utils/safeUnlisten';
-import { clearMemberFeatureQueue, flushMemberFeatureQueue } from '../utils/memberUsageQueue';
+import { stopSharingMemberFeatures, flushMemberFeatureQueue } from '../utils/memberUsageQueue';
 import { flushWebFeatures, isWebUsageExcluded } from '../shared/lib/usage';
 
 const GA_ID = 'G-MGPKF0MQH4';
@@ -96,11 +96,20 @@ export default function AnalyticsLoader({isTauriBuild}:{isTauriBuild:boolean}){
       const granted=event.payload.analytics_consent==='granted';
       const w=window as AnalyticsWindow;
       w.__FUSEN_ANALYTICS_GRANTED__=granted;
-      if(!granted) { w['ga-disable-G-MGPKF0MQH4']=true; clearMemberFeatureQueue(); }
+      if(!granted) { w['ga-disable-G-MGPKF0MQH4']=true; stopSharingMemberFeatures(); }
       if(windowLabel==='main') void invoke('member_sync_usage').catch(()=>undefined);
       if(windowLabel==='main'&&backgroundStarted&&granted) void runDesktopBackground(()=>cancelled).catch(()=>undefined);
     }).then(dispose=>{if(cancelled)dispose();else unlisten=dispose;}).catch(()=>undefined);
-    if(windowLabel!=='main')return()=>{cancelled=true;safeUnlisten(unlisten);};
+    const flushWhenHidden = () => {
+      if (document.visibilityState === 'hidden') void flushMemberFeatureQueue();
+    };
+    document.addEventListener('visibilitychange', flushWhenHidden);
+    const dispose = () => {
+      cancelled = true;
+      safeUnlisten(unlisten);
+      document.removeEventListener('visibilitychange', flushWhenHidden);
+    };
+    if (windowLabel !== 'main') return dispose;
     // Initialize the local member before the first queued feature batch arrives.
     void invoke('member_get').catch(()=>undefined);
     void invoke('member_open_time_tick').catch(()=>undefined);
@@ -120,7 +129,7 @@ export default function AnalyticsLoader({isTauriBuild}:{isTauriBuild:boolean}){
         .then(()=>{if(!cancelled)return invoke('member_sync_usage');})
         .catch(()=>undefined);
     },3*60*60*1000);
-    return()=>{cancelled=true;safeUnlisten(unlisten);window.clearTimeout(start);window.clearInterval(flush);window.clearInterval(usage);};
+    return()=>{dispose();window.clearTimeout(start);window.clearInterval(flush);window.clearInterval(usage);};
   },[isTauriBuild]);
   return null;
 }

@@ -26,6 +26,10 @@ pub struct MemberLocal {
     #[serde(default)] analytics_subject: Option<String>,
     #[serde(default, rename="consent", skip_serializing)] legacy_consent: Option<bool>,
     #[serde(default, rename="consent_linked", skip_serializing)] legacy_consent_linked: bool,
+    #[serde(default)] local_months: BTreeMap<String, BTreeMap<String, u64>>,
+    #[serde(default)] local_counts: BTreeMap<String, u64>,
+    #[serde(default)] local_batch_ids: Vec<String>,
+    #[serde(default)] local_reporter_id: Option<String>,
     #[serde(default)] weeks: BTreeMap<String, WeeklyUsage>,
     #[serde(default)] first_use_at: Option<String>,
     #[serde(default)] measurement_started_at: Option<String>,
@@ -33,10 +37,13 @@ pub struct MemberLocal {
     #[serde(default)] recorded_batch_ids: Vec<String>,
     #[serde(default)] read_announcement_ids: BTreeSet<String>,
     #[serde(default)] announcements: Vec<AnnouncementPayload>,
+    #[serde(default)] announcement_reads_enabled: bool,
+    #[serde(default)] announcement_reads: BTreeMap<String, AnnouncementRead>,
     #[serde(default)] last_heartbeat_date: Option<String>,
     #[serde(default)] last_heartbeat_at: Option<String>,
     #[serde(default)] last_heartbeat_version: Option<String>,
     #[serde(default)] last_announcement_check_at: Option<String>,
+    #[serde(default)] announcement_interval_minutes: Option<u32>,
     #[serde(default)] last_announcement_attempt_at: Option<String>,
     #[serde(default)] last_announcement_error: bool,
     #[serde(skip)] announcement_checking: bool,
@@ -229,17 +236,82 @@ pub fn member_get(state:State<'_,Mutex<AppState>>)->Result<MemberView,String>{le
 
 /// Adds and durably saves one UI-side batch. Replayed batch IDs are ignored.
 #[tauri::command]
-pub fn member_record_batch(state:State<'_,Mutex<AppState>>,batch_id:String,counts:BTreeMap<String,u64>)->Result<(),String>{
+pub fn member_record_batch(state:State<'_,Mutex<AppState>>,batch_id:String,counts:BTreeMap<String,u64>,local_only:Option<bool>,weekly_only:Option<bool>)->Result<(),String>{
     if counts.is_empty(){return Ok(());} if batch_id.len()!=36 || uuid::Uuid::parse_str(&batch_id).is_err() || counts.len()>FEATURES.len() || counts.iter().any(|(n,c)|!FEATURES.contains(&n.as_str())||*c==0||*c>1_000_000){return Err("Invalid feature batch".into());}
     let mut g=state.lock().map_err(|_|"State unavailable")?;
     ensure(&mut g)?;
-    if g.usage_consent != Some(true) { return Ok(()); }
-    if g.member.as_ref().ok_or("Member identity unavailable")?.recorded_batch_ids.iter().any(|id|id==&batch_id) { return Ok(()); }
-    let before=g.member.as_ref().ok_or("Member identity unavailable")?.clone();
-    record_batch(&mut g,batch_id,counts,Utc::now());
+    let before = g.member.as_ref().ok_or("Member identity unavailable")?.clone();
+    if !record_local_batch(&mut g, batch_id, counts, local_only == Some(true), weekly_only == Some(true), Utc::now()) { return Ok(()); }
     if let Err(error)=persist(g.member.as_ref().ok_or("Member identity unavailable")?) { g.member=Some(before); return Err(error); }
     Ok(())
 }
+
+fn record_local_batch(state: &mut AppState, batch_id: String, counts: BTreeMap<String, u64>, local_only: bool, weekly_only: bool, now: chrono::DateTime<Utc>) -> bool {
+    let Some(member) = state.member.as_mut() else { return false; };
+    if member.local_batch_ids.contains(&batch_id) { return false; }
+    if !weekly_only { add_local_counts(member, &counts, now); }
+    member.local_batch_ids.push(batch_id.clone());
+    if member.local_batch_ids.len() > 512 { member.local_batch_ids.remove(0); }
+    if !local_only { record_batch(state, batch_id, counts, now); }
+    true
+}
+fn add_local_counts(member: &mut MemberLocal, counts: &BTreeMap<String, u64>, now: chrono::DateTime<Utc>) {
+    let month = now.with_timezone(&chrono::Local).format("%Y-%m").to_string();
+    let monthly_counts = member.local_months.entry(month).or_default();
+    for (name, count) in counts {
+        let total = monthly_counts.entry(name.clone()).or_default();
+        *total = total.saturating_add(*count).min(1_000_000_000);
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalUsageReport {
+    months: BTreeMap<String, BTreeMap<String, u64>>,
+    legacy: BTreeMap<String, u64>,
+}
+
+#[tauri::command]
+pub fn member_local_usage(state: State<'_, Mutex<AppState>>) -> Result<LocalUsageReport, String> {
+    let mut g = state.lock().map_err(|_| "State unavailable")?;
+    let member = ensure(&mut g)?;
+    Ok(LocalUsageReport { months: member.local_months.clone(), legacy: member.local_counts.clone() })
+}
+
+fn contains_snapshot(stored: &BTreeMap<String, u64>, counts: &BTreeMap<String, u64>) -> bool {
+    !counts.is_empty() && counts.iter().all(|(name, count)| *count > 0 && stored.get(name).is_some_and(|total| count <= total))
+}
+
+#[tauri::command]
+pub async fn member_share_local_usage(
+    state: State<'_, Mutex<AppState>>, months: BTreeMap<String, BTreeMap<String, u64>>,
+    legacy: BTreeMap<String, u64>,
+) -> Result<(), String> {
+    let snapshot = {
+        let mut g = state.lock().map_err(|_| "State unavailable")?;
+        let member = ensure(&mut g)?;
+        if (months.is_empty() && legacy.is_empty())
+            || (!legacy.is_empty() && !contains_snapshot(&member.local_counts, &legacy))
+            || months.iter().any(|(month, counts)| !member.local_months.get(month).is_some_and(|stored| contains_snapshot(stored, counts)))
+        {
+            return Err("Invalid local usage snapshot".into());
+        }
+        if member.general_number.is_none() { return Err("Member registration is pending".into()); }
+        if member.local_reporter_id.is_none() {
+            let mut next = member.clone();
+            next.local_reporter_id = Some(uuid::Uuid::new_v4().to_string());
+            persist(&next)?;
+            *member = next;
+        }
+        member.clone()
+    };
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|_| "Cannot create member client")?;
+    let response = post(&client, &endpoint()?, "local-usage", &snapshot,
+        serde_json::json!({"reporterId": snapshot.local_reporter_id, "months": months, "counts": legacy})).await?;
+    if response["saved"] != true { return Err("Usage report was not saved".into()); }
+    Ok(())
+}
+
 fn record_batch(g:&mut AppState,batch_id:String,counts:BTreeMap<String,u64>,now:chrono::DateTime<Utc>)->bool{
     if g.usage_consent!=Some(true){return false;}
     let Some(member)=g.member.as_ref()else{return false;};
@@ -272,12 +344,16 @@ fn observe_current_day(member: &mut MemberLocal, now: chrono::DateTime<Utc>) {
     let daily=usage.days.entry(day).or_default(); daily.observed_at.get_or_insert_with(||instant.clone()); daily.observed_through=Some(instant); daily.supported_features=FEATURES.iter().map(|v|(*v).to_string()).collect();
 }
 pub(crate) fn record_launcher_store(state: &mut AppState) {
-    record_counts(state, BTreeMap::from([("launcher_store".into(), 1)]), Utc::now());
+    let counts = BTreeMap::from([("launcher_store".into(), 1)]);
+    let now = Utc::now();
+    if let Some(member) = state.member.as_mut() { add_local_counts(member, &counts, now); }
+    record_counts(state, counts, now);
 }
 
 #[tauri::command]
 pub fn member_flush(state:State<'_,Mutex<AppState>>)->Result<(),String>{
-    let snapshot={let g=state.lock().map_err(|_|"State unavailable")?;match g.member.as_ref(){Some(v)=>v.clone(),None=>return Ok(())}}; persist(&snapshot)
+    let g = state.lock().map_err(|_| "State unavailable")?;
+    match g.member.as_ref() { Some(member) => persist(member), None => Ok(()) }
 }
 
 #[tauri::command]
@@ -399,11 +475,12 @@ pub async fn member_sync(app:tauri::AppHandle,state:State<'_,Mutex<AppState>>)->
     let result=async{let client=reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|_|"Cannot create member client")?;let registered=post(&client,&base,"register",&snapshot,serde_json::json!({})).await?;
         let number=registered["generalNumber"].as_u64().filter(|n|*n>=10000).ok_or("Invalid member number")?;
         let subject=registered["analyticsSubject"].as_str().filter(|s|s.len()>=32&&s.len()<=64).ok_or("Invalid analysis ID")?.to_string();Ok::<(u64,String),String>((number,subject))}.await;
-    let (snapshot,view)={
+    let view={
         let mut g=state.lock().map_err(|_|"State unavailable")?;let value=ensure(&mut g)?;value.syncing=false;let(number,subject)=result?;value.general_number=Some(number);value.analytics_subject=Some(subject);
-        (value.clone(),value.view())
+        persist(value)?;
+        value.view()
     };
-    persist(&snapshot)?;let _=app.emit("member_updated",view.clone());Ok(view)
+    let _=app.emit("member_updated",view.clone());Ok(view)
 }
 
 // --- ハートビート（開発者ホットライン + 会員生存確認） ---
@@ -422,19 +499,31 @@ fn heartbeat_due(environment: &str, last_at: Option<&str>, last_date: Option<&st
     last_version != Some(env!("CARGO_PKG_VERSION")) || should_request_heartbeat(environment, last_at, last_date, now)
 }
 
+fn announcement_interval(environment: &str, configured: Option<u32>) -> u32 {
+    let minimum = if environment == "development" { 5 } else { 180 };
+    configured.filter(|value| (minimum..=10080).contains(value))
+        .unwrap_or(if environment == "development" { 5 } else { 1440 })
+}
+
 fn announcement_check_due(member: &MemberLocal, now: chrono::DateTime<Utc>) -> bool {
     if member.announcement_checking { return false; }
-    should_request_announcements(environment(), member.last_announcement_attempt_at.as_deref(), member.last_announcement_error, now)
+    let last = if member.last_announcement_error {
+        member.last_announcement_attempt_at.as_deref()
+    } else {
+        member.last_announcement_check_at.as_deref()
+    };
+    should_request_announcements(environment(), last, member.last_announcement_error, member.announcement_interval_minutes, now)
 }
 
-fn should_request_announcements(environment: &str, last_attempt: Option<&str>, failed: bool, now: chrono::DateTime<Utc>) -> bool {
-    let minutes = if environment == "development" { 5 } else if failed { 15 } else { 180 };
+fn should_request_announcements(environment: &str, last_attempt: Option<&str>, failed: bool, configured: Option<u32>, now: chrono::DateTime<Utc>) -> bool {
+    let minutes = if failed { if environment == "development" { 5 } else { 60 } } else { announcement_interval(environment, configured) };
     last_attempt
         .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
-        .map_or(true, |last| now.signed_duration_since(last.with_timezone(&Utc)) >= Duration::minutes(minutes))
+        .map_or(true, |last| now.signed_duration_since(last.with_timezone(&Utc)) >= Duration::minutes(i64::from(minutes)))
 }
 
-fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, analytics_consent: bool) -> bool {
+fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, consent: Option<bool>) -> bool {
+    let analytics_consent = consent == Some(true);
     match segment {
         "all" => true,
         "veteran" => member.general_number.map_or(false, |n| n < 10050),
@@ -448,6 +537,10 @@ fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, anal
             && member.weeks.get(current_week).map_or(false, |w|
                 w.schema>=3 && w.supported_features.contains(&"iphone_send".to_string()) && w.supported_features.contains(&"iphone_receive".to_string())
                     && !w.features.contains_key("iphone_send") && !w.features.contains_key("iphone_receive")),
+        "postponed" => consent_status(member, consent) == "postponed",
+        "not_presented" => consent_status(member, consent) == "not_presented",
+        "unanswered" => consent_status(member, consent) == "unanswered",
+        "disabled" => consent_status(member, consent) == "denied",
         _ => {
             if let Some(feature) = segment.strip_prefix("feature_week_used:") {
                 return analytics_consent && FEATURES.contains(&feature)
@@ -466,9 +559,9 @@ fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, anal
     }
 }
 
-fn new_announcements(member: &MemberLocal, announcements: Vec<AnnouncementPayload>, current_week: &str, analytics_consent: bool) -> Vec<AnnouncementPayload> {
+fn new_announcements(member: &MemberLocal, announcements: Vec<AnnouncementPayload>, current_week: &str, consent: Option<bool>) -> Vec<AnnouncementPayload> {
     announcements.into_iter()
-        .filter(|a| matches_segment(&a.segment, member, current_week, analytics_consent)
+        .filter(|a| matches_segment(&a.segment, member, current_week, consent)
                     && !member.announcements.iter().any(|saved| saved.id == a.id))
         .collect()
 }
@@ -483,6 +576,33 @@ pub struct AnnouncementPayload {
 #[serde(rename_all = "camelCase")]
 struct HeartbeatResponse {
     announcements: Vec<AnnouncementPayload>,
+    announcement_interval_minutes: Option<u32>,
+    announcement_reads_enabled: Option<bool>,
+    #[serde(default)] acknowledged_reads: Vec<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct AnnouncementRead {
+    displayed_at: String,
+    reported: bool,
+}
+
+#[tauri::command]
+pub fn member_mark_announcement_displayed(id: String, state: State<'_, Mutex<AppState>>) -> Result<(), String> {
+    let mut guard = state.lock().map_err(|_| "State unavailable")?;
+    let Some(member) = guard.member.as_mut() else { return Ok(()); };
+    if !member.announcement_reads_enabled || member.announcement_reads.contains_key(&id)
+        || !member.announcements.iter().any(|letter| letter.id == id && !letter.segment.starts_with("member:")) {
+        return Ok(());
+    }
+    let now = Utc::now();
+    let mut updated = member.clone();
+    updated.announcement_reads.retain(|_, entry| chrono::DateTime::parse_from_rfc3339(&entry.displayed_at)
+        .is_ok_and(|date| now.signed_duration_since(date.with_timezone(&Utc)) < Duration::days(90)));
+    updated.announcement_reads.insert(id, AnnouncementRead { displayed_at: now.to_rfc3339(), reported: false });
+    persist(&updated)?;
+    *member = updated;
+    Ok(())
 }
 
 #[derive(Serialize, Clone)]
@@ -490,7 +610,7 @@ struct HeartbeatResponse {
 pub struct AnnouncementStatus { last_checked_at: Option<String>, failed: bool, interval_minutes: u32 }
 fn announcement_status(member: &MemberLocal) -> AnnouncementStatus {
     AnnouncementStatus { last_checked_at: member.last_announcement_check_at.clone(), failed: member.last_announcement_error,
-        interval_minutes: if environment() == "development" { 5 } else { 180 } }
+        interval_minutes: announcement_interval(environment(), member.announcement_interval_minutes) }
 }
 
 #[tauri::command]
@@ -512,7 +632,7 @@ pub async fn member_heartbeat(
     app: tauri::AppHandle,
  ) -> Result<Vec<AnnouncementPayload>, String> {
     let base = endpoint()?;
-    let (snapshot, today, week, features, consent, open_seconds, report_member) = {
+    let (snapshot, today, week, features, consent, open_seconds, report_member, check_announcements) = {
         let mut g = state.lock().map_err(|_| "State unavailable")?;
         let consent=usage_choice(&mut g)?;
         let value=g.member.as_mut().ok_or("Member identity unavailable")?;
@@ -520,15 +640,18 @@ pub async fn member_heartbeat(
         let today = now.format("%Y-%m-%d").to_string();
 
         let report_member = heartbeat_due(environment(), value.last_heartbeat_at.as_deref(), value.last_heartbeat_date.as_deref(), value.last_heartbeat_version.as_deref(), now);
-        let new_version = value.last_heartbeat_version.as_deref() != Some(env!("CARGO_PKG_VERSION"));
-        if value.announcement_checking || (!announcement_check_due(value, now) && !(new_version && !value.last_announcement_error)) {
+        let check_announcements = announcement_check_due(value, now);
+        let interval = announcement_interval(environment(), value.announcement_interval_minutes);
+        let retry_blocked = value.last_announcement_error && !check_announcements;
+        if value.announcement_checking || retry_blocked
+            || (!report_member && !(check_announcements && (interval < 1440 || value.last_announcement_error))) {
             return Ok(Vec::new());
         }
         let week = week_key(Utc::now());
         let (features, consent) = current_usage_snapshot(value, consent, &week);
         value.last_announcement_attempt_at = Some(now.to_rfc3339());
         value.announcement_checking = true;
-        (value.clone(), today, week, features, consent, value.open_seconds, report_member)
+        (value.clone(), today, week, features, consent, value.open_seconds, report_member, check_announcements)
     };
 
     // Daily member reports and read-only letter checks share one request when due.
@@ -537,16 +660,34 @@ pub async fn member_heartbeat(
         .timeout(std::time::Duration::from_secs(15))
         .build().map_err(|_| "Cannot create client")?;
       let (operation, payload) = if report_member {
-        let mut payload=serde_json::json!({"appVersion":env!("CARGO_PKG_VERSION")});
+        let mut payload=serde_json::json!({"appVersion":env!("CARGO_PKG_VERSION"),"includeAnnouncements":check_announcements});
         if let Some(consent)=consent { payload.as_object_mut().unwrap().extend(serde_json::json!({"week":week,"features":features,"consent":consent,"usageSchema":3,"openMinutes":open_seconds/60}).as_object().unwrap().clone()); }
+        if snapshot.announcement_reads_enabled {
+            let cutoff = (Utc::now() - Duration::days(90)).to_rfc3339();
+            let mut pending: Vec<_> = snapshot.announcement_reads.iter()
+                .filter(|(_, read)| !read.reported && read.displayed_at > cutoff).collect();
+            pending.sort_by(|(_, left), (_, right)| left.displayed_at.cmp(&right.displayed_at));
+            if !pending.is_empty() {
+                payload["announcementReads"] = serde_json::Value::Array(pending.into_iter().take(20)
+                    .map(|(id, read)| serde_json::json!({"id": id, "displayedAt": read.displayed_at})).collect());
+            }
+        }
         ("heartbeat",payload)
       } else { ("announcements", serde_json::json!({})) };
       let response: HeartbeatResponse = serde_json::from_value(post(&client, &base, operation, &snapshot, payload).await?)
         .map_err(|_| "Invalid announcement response")?;
 
       let received_week = week_key(Utc::now());
-      let latest_consent = crate::storage::load_settings()?.analytics_consent.as_deref() == Some("granted");
-      Ok::<_, String>(new_announcements(&snapshot, response.announcements, &received_week, latest_consent))
+      let settings_consent = crate::storage::load_settings()?.analytics_consent;
+      let latest_consent = match settings_consent.as_deref() {
+          Some("granted") => Some(true),
+          Some("denied") => Some(false),
+          _ => None,
+      };
+      let received = if check_announcements {
+          new_announcements(&snapshot, response.announcements, &received_week, latest_consent)
+      } else { Vec::new() };
+      Ok::<_, String>((received, response.announcement_interval_minutes, response.announcement_reads_enabled, response.acknowledged_reads))
     }.await;
 
     let status;
@@ -556,11 +697,19 @@ pub async fn member_heartbeat(
         value.announcement_checking = false;
         let before = value.clone();
         value.last_announcement_error = result.is_err();
-        if let Ok(received) = &result {
-            value.last_announcement_check_at = Some(Utc::now().to_rfc3339());
+        if let Ok((received, interval, reads_enabled, acknowledged)) = &result {
+            if let Some(enabled) = reads_enabled { value.announcement_reads_enabled = *enabled; }
+            for id in acknowledged {
+                if let Some(read) = value.announcement_reads.get_mut(id) { read.reported = true; }
+            }
+            if let Some(interval) = interval {
+                value.announcement_interval_minutes = Some(announcement_interval(environment(), Some(*interval)));
+            }
+            let checked_at = Utc::now().to_rfc3339();
+            if check_announcements { value.last_announcement_check_at = Some(checked_at.clone()); }
             if report_member {
                 value.last_heartbeat_date = Some(today);
-                value.last_heartbeat_at = value.last_announcement_check_at.clone();
+                value.last_heartbeat_at = Some(checked_at);
                 value.last_heartbeat_version = Some(env!("CARGO_PKG_VERSION").into());
                 mark_heartbeat_usage_synced(value,consent,&week,&features);
             }
@@ -578,7 +727,7 @@ pub async fn member_heartbeat(
             Err(error)
         } else {
             status = announcement_status(value);
-            result
+            result.map(|(received, _, _, _)| received)
         }
     };
     let _ = app.emit("fusen:announcement_status", status);
@@ -603,6 +752,40 @@ mod segment_tests {
         assert_eq!(select_feedback_environment("disabled", true), "production");
         assert_eq!(select_feedback_environment("unexpected", true), "disabled");
     }
+    #[test]
+    fn private_batch_survives_weekly_opt_out_without_entering_weekly_history() {
+        let mut state = AppState { member: Some(MemberLocal::default()), usage_consent: Some(false), ..Default::default() };
+        let now = Utc::now();
+        let counts = BTreeMap::from([("note_edited".into(), 2)]);
+        assert!(record_local_batch(&mut state, "private".into(), counts.clone(), true, false, now));
+        state.usage_consent = Some(true);
+        assert!(!record_local_batch(&mut state, "private".into(), counts.clone(), true, false, now));
+        assert!(state.member.as_ref().unwrap().weeks.is_empty());
+        assert!(record_local_batch(&mut state, "both".into(), counts, false, false, now));
+        let member = state.member.as_mut().unwrap();
+        assert!(!member.weeks.is_empty());
+        assert!(clear_usage(member));
+        assert!(member.weeks.is_empty());
+        let month = now.with_timezone(&chrono::Local).format("%Y-%m").to_string();
+        assert_eq!(member.local_months[&month]["note_edited"], 4);
+        assert!(member.local_counts.is_empty());
+    }
+
+    #[test]
+    fn local_usage_separates_months_and_preserves_undated_counts() {
+        let mut member = MemberLocal::default();
+        member.local_counts.insert("note_edited".into(), 12);
+        let counts = BTreeMap::from([("note_edited".into(), 2)]);
+        for day in ["2026-10-15T12:00:00Z", "2026-11-15T12:00:00Z"] {
+            let now = chrono::DateTime::parse_from_rfc3339(day).unwrap().with_timezone(&Utc);
+            add_local_counts(&mut member, &counts, now);
+        }
+        let decoded: MemberLocal = serde_json::from_slice(&serde_json::to_vec(&member).unwrap()).unwrap();
+        assert_eq!(decoded.local_months["2026-10"]["note_edited"], 2);
+        assert_eq!(decoded.local_months["2026-11"]["note_edited"], 2);
+        assert_eq!(decoded.local_counts["note_edited"], 12);
+    }
+
     #[test]
     fn launcher_store_records_counts_and_days_only_with_consent() {
         let now = chrono::DateTime::parse_from_rfc3339("2026-10-11T00:00:00Z").unwrap().with_timezone(&Utc);
@@ -689,23 +872,26 @@ mod segment_tests {
     }
 
     #[test]
-    fn letters_check_every_three_hours_without_waiting_for_daily_member_report() {
+    fn letters_use_daily_default_and_remote_interval() {
         use chrono::TimeZone;
         let now = Utc.with_ymd_and_hms(2026, 10, 12, 13, 0, 0).unwrap();
-        assert!(!should_request_announcements("production", Some("2026-10-12T10:00:01Z"), false, now));
-        assert!(should_request_announcements("production", Some("2026-10-12T10:00:00Z"), false, now));
+                assert!(!should_request_announcements("production", Some("2026-10-12T10:00:01Z"), false, Some(180), now));
+        assert!(!should_request_announcements("production", Some("2026-10-12T10:00:00Z"), false, None, now));
+        assert!(should_request_announcements("production", Some("2026-10-11T13:00:00Z"), false, None, now));
+        assert!(!should_request_announcements("production", Some("2026-10-11T13:00:00Z"), false, Some(2880), now));
+        assert!(should_request_announcements("production", Some("2026-10-12T10:00:00Z"), false, Some(180), now));
         assert!(!should_request_heartbeat("production", Some("2026-10-12T10:00:00Z"), None, now));
-        assert!(should_request_announcements("production", None, false, now));
-        assert!(!should_request_announcements("production", Some("2026-10-12T14:00:00Z"), false, now));
+        assert!(should_request_announcements("production", None, false, None, now));
+        assert!(!should_request_announcements("production", Some("2026-10-12T14:00:00Z"), false, None, now));
     }
 
     #[test]
-    fn failed_letter_checks_retry_after_fifteen_minutes_and_never_overlap() {
+    fn failed_letter_checks_retry_after_sixty_minutes_and_never_overlap() {
         use chrono::TimeZone;
         let now = Utc.with_ymd_and_hms(2026, 10, 12, 13, 0, 0).unwrap();
-        assert!(!should_request_announcements("production", Some("2026-10-12T12:45:01Z"), true, now));
-        assert!(should_request_announcements("production", Some("2026-10-12T12:45:00Z"), true, now));
-        assert!(should_request_announcements("development", Some("2026-10-12T12:55:00Z"), false, now));
+        assert!(!should_request_announcements("production", Some("2026-10-12T12:00:01Z"), true, None, now));
+        assert!(should_request_announcements("production", Some("2026-10-12T12:00:00Z"), true, None, now));
+        assert!(should_request_announcements("development", Some("2026-10-12T12:55:00Z"), false, None, now));
         assert!(!announcement_check_due(&MemberLocal { announcement_checking: true, ..Default::default() }, now));
     }
 
@@ -724,76 +910,104 @@ mod segment_tests {
         let letter = AnnouncementPayload { id: "letter-1".into(), title: "題".into(), body: "本文".into(), segment: "veteran".into(), created_at: "2026-09-25T00:00:00Z".into() };
         let mut member = MemberLocal { general_number: Some(10001), ..Default::default() };
         member.read_announcement_ids.insert(letter.id.clone());
-        let first = new_announcements(&member, vec![letter.clone()], "2026-W39", false);
+        let first = new_announcements(&member, vec![letter.clone()], "2026-W39", Some(false));
         assert_eq!(first.len(), 1); // 旧版で既読扱いになったお便りも会話履歴へ移す。
         member.announcements = first;
-        assert!(new_announcements(&member, vec![letter.clone()], "2026-W39", false).is_empty());
+        assert!(new_announcements(&member, vec![letter.clone()], "2026-W39", Some(false)).is_empty());
         member.general_number = Some(10101);
         member.announcements.clear();
-        assert!(new_announcements(&member, vec![letter], "2026-W39", false).is_empty());
+        assert!(new_announcements(&member, vec![letter], "2026-W39", Some(false)).is_empty());
     }
 
     #[test]
     fn member_number_segment_matches_only_its_recipient() {
         let member = MemberLocal { general_number: Some(10123), ..Default::default() };
-        assert!(matches_segment("member:10123", &member, "2026-W39", false));
-        assert!(!matches_segment("member:10124", &member, "2026-W39", false));
-        assert!(!matches_segment("member:invalid", &member, "2026-W39", false));
+        assert!(matches_segment("member:10123", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("member:10124", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("member:invalid", &member, "2026-W39", Some(false)));
     }
 
     #[test]
     fn specific_weekly_features_require_consent_and_match_the_selected_feature() {
         let mut member = MemberLocal::default();
-        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", true));
+        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", Some(true)));
         let mut features = BTreeMap::new();
         features.insert("note_edited".to_string(), FeatureCount::default());
         member.weeks.insert("2026-W39".to_string(), WeeklyUsage {
             week: "2026-W39".into(), schema: 3, app_version: "5.5.1".into(), features, supported_features: FEATURES.iter().map(|f|f.to_string()).collect(),
             ..Default::default()
         });
-        assert!(matches_segment("feature_week_used:note_edited", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", true));
-        assert!(matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_used:iphone_send", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_unused:unknown", &member, "2026-W39", true));
-        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", false));
-        assert!(!matches_segment("feature_week_used:note_edited", &member, "2026-W39", false));
-        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", false));
+        assert!(matches_segment("feature_week_used:note_edited", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_unused:note_edited", &member, "2026-W39", Some(true)));
+        assert!(matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_used:iphone_send", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_unused:unknown", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("feature_week_used:note_edited", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("feature_week_unused:iphone_send", &member, "2026-W39", Some(false)));
     }
 
     #[test]
     fn inactive_segment_requires_a_complete_supported_week_and_consent() {
         let mut member=MemberLocal::default();
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",true));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
         member.weeks.insert("2026-W41".into(),WeeklyUsage{week:"2026-W41".into(),schema:3,supported_features:FEATURES.iter().map(|f|f.to_string()).collect(),..Default::default()});
-        assert!(matches_segment("feature_inactive",&member,"2026-W41",true));
+        assert!(matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
         member.weeks.get_mut("2026-W41").unwrap().features.insert("note_edited".into(),FeatureCount::default());
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",true));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
         member.weeks.get_mut("2026-W41").unwrap().features.clear();
         member.weeks.get_mut("2026-W41").unwrap().supported_features.pop();
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",true));
-        assert!(!matches_segment("feature_inactive",&member,"2026-W41",false));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(true)));
+        assert!(!matches_segment("feature_inactive",&member,"2026-W41",Some(false)));
     }
 
     #[test]
     fn iphone_week_unused_requires_consent_and_no_send_or_receive_this_week() {
         let mut member = MemberLocal::default();
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", true));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
         member.weeks.insert("2026-W39".into(), WeeklyUsage { week:"2026-W39".into(), schema:3, supported_features:FEATURES.iter().map(|f|f.to_string()).collect(), ..Default::default() });
-        assert!(matches_segment("iphone_week_unused", &member, "2026-W39", true));
+        assert!(matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
         let mut features = BTreeMap::new();
         features.insert("iphone_send".to_string(), FeatureCount::default());
         member.weeks.insert("2026-W39".into(), WeeklyUsage {
             week: "2026-W39".into(), schema: 3, app_version: "5.5.1".into(), features, supported_features: FEATURES.iter().map(|f|f.to_string()).collect(),
             ..Default::default()
         });
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", true));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
         member.weeks.insert("2026-W40".into(), WeeklyUsage { week:"2026-W40".into(), schema:3, supported_features:FEATURES.iter().map(|f|f.to_string()).collect(), ..Default::default() });
-        assert!(matches_segment("iphone_week_unused", &member, "2026-W40", true));
+        assert!(matches_segment("iphone_week_unused", &member, "2026-W40", Some(true)));
         member.weeks.get_mut("2026-W39").unwrap().features.clear();
         member.weeks.get_mut("2026-W39").unwrap().features.insert("iphone_receive".into(), FeatureCount::default());
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", true));
-        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", false));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("iphone_week_unused", &member, "2026-W39", Some(false)));
+    }
+
+    #[test]
+    fn consent_state_segments_match_member_status() {
+        let mut member = MemberLocal::default();
+        // Default is not_presented when consent is None
+        assert!(matches_segment("not_presented", &member, "2026-W39", None));
+        assert!(!matches_segment("postponed", &member, "2026-W39", None));
+        assert!(!matches_segment("unanswered", &member, "2026-W39", None));
+        assert!(!matches_segment("disabled", &member, "2026-W39", None));
+
+        // When prompt was postponed
+        member.consent_prompt_state = Some("postponed".into());
+        assert!(matches_segment("postponed", &member, "2026-W39", None));
+        assert!(!matches_segment("not_presented", &member, "2026-W39", None));
+
+        // When prompt was presented but unanswered
+        member.consent_prompt_state = Some("unanswered".into());
+        assert!(matches_segment("unanswered", &member, "2026-W39", None));
+        assert!(!matches_segment("postponed", &member, "2026-W39", None));
+
+        // When user explicitly disabled
+        assert!(matches_segment("disabled", &member, "2026-W39", Some(false)));
+        assert!(!matches_segment("unanswered", &member, "2026-W39", Some(false)));
+
+        // When user granted consent
+        assert!(!matches_segment("disabled", &member, "2026-W39", Some(true)));
+        assert!(!matches_segment("postponed", &member, "2026-W39", Some(true)));
     }
 
     #[test]

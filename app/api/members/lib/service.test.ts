@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Change, MemberDatabase, Row } from './database';
 import { MemberService } from './service';
 
@@ -10,9 +10,36 @@ class MemoryDb implements MemberDatabase {
     for(const c of changes)this.rows.set(c.path,{value:c.value,version:String(++this.version)}); return true;
   }
   async list<T>(collection:string){return [...this.rows].filter(([p])=>p.startsWith(`${collection}/`)).map(([path,row])=>({path,...row as Row<T>}));}
+  async listPaths(collection:string,documentPrefix:string){return [...this.rows.keys()].filter(p=>p.startsWith(`${collection}/${documentPrefix}`));}
   async remove(paths:string[]){for(const path of paths)this.rows.delete(path);}
 }
 const auth={memberId:'123e4567-e89b-42d3-a456-426614174000',secretToken:'a'.repeat(43)};
+
+describe('optional local usage report', () => {
+  it('authenticates, deduplicates snapshots, and leaves weekly sharing settings intact', async () => {
+    const db = new MemoryDb();
+    const service = new MemberService(db);
+    const reporter = '123e4567-e89b-42d3-a456-426614174001';
+    await service.register(auth);
+    await service.recordUsage(auth, '2026-W43', [], false, 0, 3);
+    await expect(service.shareLocalUsage({ ...auth, secretToken: 'b'.repeat(43) }, reporter, { note_edited: 3 })).rejects.toThrow();
+    await expect(service.shareLocalUsage(auth, reporter, { note_body: 1 })).rejects.toMatchObject({ status: 400 });
+    expect(await db.list('local_usage_reports')).toHaveLength(0);
+    await service.shareLocalUsage(auth, reporter, { note_edited: 3 });
+    await service.shareLocalUsage(auth, reporter, { note_edited: 3 });
+    await service.shareLocalUsage(auth, reporter, { note_edited: 2, tag_add: 1 });
+    expect((await db.list('local_usage_reports')).map(row => row.value)).toEqual([{ counts: { note_edited: 3, tag_add: 1 } }]);
+    await expect(service.shareLocalUsage(auth, reporter, {}, { '2026-13': { note_edited: 1 } })).rejects.toMatchObject({ status: 400 });
+    await service.shareLocalUsage(auth, reporter, {}, { '2026-09': { note_edited: 8 }, '2026-11': { tag_add: 2 } });
+    await service.shareLocalUsage(auth, reporter, {}, { '2026-09': { note_edited: 5 } });
+    expect((await db.list('local_usage_reports')).map(row => row.value)).toEqual([{
+      counts: { note_edited: 3, tag_add: 1 },
+      months: { '2026-09': { note_edited: 8 }, '2026-11': { tag_add: 2 } },
+    }]);
+    expect(await db.list('usage_history')).toHaveLength(0);
+    expect((await service.authenticate(auth)).value).toMatchObject({ usageConsent: false, partnerStars: 0 });
+  });
+});
 
 describe('member registration',()=>{
   it('案内前・未回答・保留を別々に保存し、同意や機能履歴を作らない',async()=>{
@@ -76,7 +103,7 @@ describe('member heartbeat', () => {
     now = new Date('2026-10-22T00:00:00Z');
     // Exercise the same shared-list path as Firestore's delivery cache.
     const cachedDb: MemberDatabase = {
-      get: db.get.bind(db), commit: db.commit.bind(db), list: db.list.bind(db), remove: db.remove.bind(db),
+      get: db.get.bind(db), commit: db.commit.bind(db), list: db.list.bind(db), listPaths: db.listPaths.bind(db), remove: db.remove.bind(db),
       deliveryAnnouncements: <T,>() => db.list<T>('announcements'),
     };
     const cachedService = new MemberService(cachedDb, () => now);
@@ -211,8 +238,12 @@ describe('member heartbeat', () => {
     const report={week:'2026-W41',schema:3,appVersion:'5.8.0',supportedFeatures:['note_edited'],features:{},days:{'2026-10-12':{observedAt:'2026-10-12T10:00:00Z',observedThrough:'2026-10-12T12:00:00Z',supportedFeatures:['note_edited'],features:{}}}};
     await service.recordUsage(auth,'2026-W41',[],true,0,3,[report],'123e4567-e89b-42d3-a456-426614174000',null);
     expect(await db.list<any>('usage_history')).toHaveLength(1);
+    const otherSubjectPath = 'usage_history/otherSubject_2026-W41_reporter';
+    await db.commit([{ path: otherSubjectPath, value: { untouched: true }, version: null }]);
+    const list = vi.spyOn(db, 'list');
     await service.heartbeat(auth,'2026-W41',[],false,0,'5.8.0',3);
-    expect(await db.list<any>('usage_history')).toHaveLength(0);
+    expect(list).not.toHaveBeenCalledWith('usage_history');
+    expect((await db.list('usage_history')).map(row => row.path)).toEqual([otherSubjectPath]);
     expect((await db.get<any>(`members/${auth.memberId}`))!.value).toMatchObject({usageConsent:false,usageFeatures:[]});
   });
 
@@ -300,13 +331,17 @@ describe('member heartbeat', () => {
     expect((await service.heartbeat(otherAuth)).announcements).toEqual([]);
   });
 
-  it('passes valid local feature audiences to the app and rejects unknown feature names', async () => {
+  it('passes valid local feature audiences and consent states to the app and rejects unknown feature names', async () => {
     const db = new MemoryDb();
     const service = new MemberService(db, () => new Date('2026-09-23T12:00:00Z'));
     await service.register(auth);
     for (const [id, segment] of [
       ['weekly', 'feature_week_unused:iphone_send'],
       ['iphone-week', 'iphone_week_unused'],
+      ['postponed', 'postponed'],
+      ['not_presented', 'not_presented'],
+      ['unanswered', 'unanswered'],
+      ['disabled', 'disabled'],
       ['unknown', 'feature_week_unused:not_a_feature'],
     ]) {
       db.rows.set(`announcements/${id}`, { value: {
@@ -314,7 +349,7 @@ describe('member heartbeat', () => {
         createdAt: '2026-09-23T12:00:00Z', expiresAt: '2026-12-31T23:59:59Z',
       }, version: '1' });
     }
-    expect((await service.heartbeat(auth)).announcements.map(a => a.title)).toEqual(['weekly', 'iphone-week']);
+    expect((await service.heartbeat(auth)).announcements.map(a => a.title)).toEqual(['weekly', 'iphone-week', 'postponed', 'not_presented', 'unanswered', 'disabled']);
   });
 });
 
@@ -375,3 +410,72 @@ it('accepts intentional-reading and Web-entry evidence but still rejects arbitra
   expect((await db.get<any>(`members/${auth.memberId}`))!.value.usageFeatures).toEqual(['note_read','web_guide_open']);
   await expect(service.recordUsage(auth,'2026-W44',['note_text'],true,0,3)).rejects.toThrow();
 });
+
+describe('announcement read receipts', () => {
+  it('saves the first display once, keeps the heartbeat independent, and excludes individual letters', async () => {
+    const db = new MemoryDb();
+    const create = async (changes: Change[]) => {
+      for (const change of changes) if (!db.rows.has(change.path)) await db.commit([change]);
+      return changes.map(change => change.path);
+    };
+    const receipts = vi.fn(create);
+    const service = new MemberService(Object.assign(db, { createReceipts: receipts }), () => new Date('2026-11-28T12:00:00Z'));
+    await service.register(auth);
+    const id = 'f0a00000-1111-4222-8333-123456789012';
+    const individual = 'f0a00000-1111-4222-8333-123456789013';
+    await db.commit([id, individual].map((letter, n) => ({
+      path: 'announcements/' + letter, version: null,
+      value: { segment: n ? 'member:10000' : 'all', createdAt: '2026-11-28T12:00:00Z' },
+    })));
+    const data = { id, displayedAt: '2026-11-28T12:01:00Z' };
+    const heartbeat = (reads?: unknown) => service.heartbeat(auth, undefined, undefined, undefined, undefined, '6.3.0', undefined, false, reads);
+    expect((await heartbeat()).announcements).toEqual([]);
+    expect(receipts).not.toHaveBeenCalled();
+    expect((await heartbeat([data, { ...data, id: individual }])).acknowledgedReads).toEqual([id, individual]);
+    expect((await heartbeat([{ ...data, displayedAt: '2026-11-28T12:02:00Z' }])).acknowledgedReads).toEqual([id]);
+    const saved = await db.list('announcements/' + id + '/announcement_reads');
+    expect(saved.map(row => row.value)).toEqual([{ generalNumber: 10000, displayedAt: '2026-11-28T12:01:00.000Z' }]);
+    expect(await db.list('announcements/' + individual + '/announcement_reads')).toEqual([]);
+    receipts.mockRejectedValueOnce(new Error('unavailable'));
+    expect(await heartbeat([data])).toMatchObject({ lastSeenAt: '2026-11-28', announcements: [] });
+    expect((await heartbeat(Array.from({ length: 21 }, () => data))).acknowledgedReads).toEqual([]);
+  });
+});
+
+it('processes a 10,000-member, five-letter reporting batch without scanning members or history', async () => {
+  const db = new MemoryDb();
+  const base = new Date('2026-11-28T12:00:00Z');
+  const memberRows = 10_000;
+  const ids = Array.from({ length: 5 }, (_, i) => 'f0a00000-1111-4222-8333-12345678901' + i);
+  const noScan = vi.spyOn(db, 'list');
+  let receiptWrites = 0;
+  let receiptBatches = 0;
+  const service = new MemberService(Object.assign(db, {
+    async createReceipts(changes: Change[]) {
+      receiptBatches++;
+      receiptWrites += changes.length;
+      return changes.map(change => change.path);
+    },
+  }), () => base);
+  for (const id of ids) await db.commit([{ path: 'announcements/' + id, version: null,
+    value: { segment: 'all', createdAt: base.toISOString() } }]);
+  const reads = ids.map(id => ({ id, displayedAt: base.toISOString() }));
+  const members = Array.from({ length: memberRows }, (_, i) => ({
+    ...auth, memberId: '123e4567-e89b-42d3-a456-' + String(i).padStart(12, '0'),
+  }));
+  const first = await service.register(members[0]);
+  const seed = (await service.authenticate(members[0])).value;
+  for (let i = 1; i < members.length; i++) {
+    const member = members[i];
+    await db.commit([{ path: 'members/' + member.memberId, version: null,
+      value: { ...seed, memberId: member.memberId, generalNumber: first.generalNumber + i } }]);
+  }
+  for (let i = 0; i < members.length; i += 100) {
+    const results = await Promise.all(members.slice(i, i + 100).map(member =>
+      service.heartbeat(member, undefined, undefined, undefined, undefined, '6.3.0', undefined, false, reads)));
+    expect(results.every(result => result.acknowledgedReads?.length === ids.length)).toBe(true);
+  }
+  expect(receiptBatches).toBe(memberRows);
+  expect(receiptWrites).toBe(memberRows * ids.length);
+  expect(noScan).not.toHaveBeenCalled();
+}, 20_000);

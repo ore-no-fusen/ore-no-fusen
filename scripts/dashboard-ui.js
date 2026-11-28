@@ -3,7 +3,7 @@ const container = document.querySelector('.max-w-6xl');
 const nav = document.createElement('nav');
 nav.className = 'flex flex-wrap gap-2 sticky top-0 z-10 bg-slate-950 py-3';
 nav.setAttribute('aria-label', 'ダッシュボードの表示');
-const groups = { overview: [], members: [], features: [], announcements: [] };
+const groups = { overview: [], members: [], features: [], announcements: [], resources: [], releases: [] };
 for (const section of [...container.children].slice(1)) {
   const heading = section.querySelector('h2')?.textContent ?? '';
   const group = section.dataset.dashboardGroup ?? (section.id === 'membersPanel' ? 'members' : heading.includes('お便り') ? 'announcements' : heading.includes('機能別') || heading.includes('アクション') || heading.includes('GA4の機能') ? 'features' : 'overview');
@@ -17,7 +17,7 @@ function showTab(group) {
     if (buttons[key]) buttons[key].style.background = key === group ? '#4338ca' : '#161b2c';
   }
 }
-for (const [key, label] of Object.entries({ overview: '概要', members: '会員一覧', features: '機能利用', announcements: 'お便り' })) {
+for (const [key, label] of Object.entries({ overview: '概要', members: '会員一覧', features: '機能利用', announcements: 'お便り', resources: 'リソース確認', releases: 'リリース構成' })) {
   if (!groups[key].length) continue;
   const button = document.createElement('button');
   button.textContent = label;
@@ -33,6 +33,63 @@ function inWeek(member) {
   start.setUTCDate(start.getUTCDate() - 6);
   return member.lastSeenAt && member.lastSeenAt >= start.toISOString().slice(0, 10) && member.lastSeenAt <= dashboard.day;
 }
+const noteRows = document.getElementById('memberRows');
+const noteHeaders = { 'X-CSRF-Token': noteRows.dataset.token };
+let memberNotes = null;
+let noteLoadFailed = false;
+
+function memberNoteCell(number) {
+  const cell = document.createElement('td');
+  cell.className = 'py-2';
+  if (!memberNotes) {
+    cell.textContent = noteLoadFailed ? '読み込み失敗' : '読込中…';
+    return cell;
+  }
+  const form = document.createElement('form');
+  form.className = 'flex flex-wrap items-center gap-2';
+  const input = document.createElement('input');
+  input.className = 'w-32 rounded border border-slate-600 bg-slate-900 px-2 py-1 text-slate-100';
+  input.setAttribute('aria-label', '#' + number + 'の会員メモ');
+  input.placeholder = '自分の端末など';
+  input.maxLength = 120;
+  input.value = memberNotes[number] ?? '';
+  const save = document.createElement('button');
+  save.className = 'rounded border border-slate-600 px-2 py-1';
+  save.textContent = '保存';
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = input.disabled = true;
+    try {
+      const response = await fetchWithDeadline('/member-notes', {
+        method: 'POST', headers: { ...noteHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ number, note: input.value }),
+      });
+      if (!response.ok) throw new Error();
+      const { note } = await response.json();
+      memberNotes[number] = input.value = note;
+      status.textContent = '保存済み';
+    } catch {
+      status.textContent = '保存できませんでした';
+    } finally {
+      save.disabled = input.disabled = false;
+    }
+  });
+  form.append(input, save, status);
+  cell.append(form);
+  return cell;
+}
+
+async function loadMemberNotes() {
+  try {
+    const response = await fetchWithDeadline('/member-notes', { headers: noteHeaders });
+    if (!response.ok) throw new Error();
+    memberNotes = await response.json();
+  } catch { noteLoadFailed = true; }
+  renderMembers();
+}
+
 function renderMembers() {
   const usageStates = new Map((dashboard.usageStates ?? []).map(m => [m.number, m]));
   const selectedState = document.getElementById('usageStateFilter').value;
@@ -52,9 +109,10 @@ function renderMembers() {
     for (const value of ['#'+member.number+'　★ × '+(Number.isSafeInteger(member.partnerStars)&&member.partnerStars>=0?member.partnerStars:0), member.version ?? '5.5.0以前と推定', member.lastSeenAt ?? '日本日付未確認', minutes === undefined ? '未集計' : Math.floor(minutes/60)+'時間'+minutes%60+'分', usageStates.get(member.number)?.label ?? '情報がなく、まだ分からない']) {
       const cell = document.createElement('td'); cell.className = 'py-3 pr-4'; cell.textContent = value; row.appendChild(cell);
     }
+    row.appendChild(memberNoteCell(member.number));
     rows.appendChild(row);
   }
-  if (!members.length) { const row = rows.insertRow(); const cell = row.insertCell(); cell.colSpan = 5; cell.textContent = '該当する会員はいません'; }
+  if (!members.length) { const row = rows.insertRow(); const cell = row.insertCell(); cell.colSpan = 6; cell.textContent = '該当する会員はいません'; }
   document.getElementById('memberPageStatus').textContent = members.length ? (memberPage*25+1)+'〜'+Math.min(members.length,memberPage*25+25)+'件 / '+members.length+'人' : '0人';
   document.getElementById('memberPrev').disabled = memberPage === 0;
   document.getElementById('memberNext').disabled = (memberPage+1)*25 >= members.length;
@@ -112,3 +170,164 @@ document.getElementById('usageStateCards').addEventListener('click', event => {
   document.getElementById('activityFilter').value = 'all'; versionFilter.value = 'all';
   memberPage = 0; renderMembers(); showTab('members');
 });
+
+const vercelUsageKey = 'member-dashboard.vercel-usage';
+const formatVercelDate = date => new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo', dateStyle: 'medium', timeStyle: 'short',
+}).format(date);
+const vercelMetrics = [
+  { id: 'activeCpu', label: 'Fluid Active CPU', used: 310, limit: 240, unit: '分' },
+  { id: 'deploymentStorage', label: 'Deployment Storage', used: 9.32, limit: 10, unit: 'GB' },
+  { id: 'functionsStorage', label: 'Functions Storage', used: 4.98, limit: 10, unit: 'GB' },
+  { id: 'invocations', label: 'Functions 呼び出し', used: 196695, limit: 1000000, unit: '回' },
+  { id: 'memory', label: 'Fluid Provisioned Memory', used: 34.4, limit: 360, unit: 'GB-時間' },
+  { id: 'transfer', label: 'Fast Data Transfer', used: 5.32, limit: 100, unit: 'GB' },
+  { id: 'originTransfer', label: 'Fast Origin Transfer', used: 190.75, limit: 10000, unit: 'MB' },
+  { id: 'cdnRequests', label: 'CDN Requests', used: 249518, limit: 1000000, unit: '回' },
+  { id: 'cdnCpu', label: 'CDN Request CPU Duration', used: 146, limit: 3600, unit: '秒' },
+  { id: 'isrReads', label: 'ISR Reads', used: 4161, limit: 1000000, unit: '回' },
+  { id: 'isrWrites', label: 'ISR Writes', used: 0, limit: 200000, unit: '回' },
+  { id: 'blobStorage', label: 'Blob Data Storage', used: 132.99, limit: 1000000, unit: 'kB' },
+  { id: 'blobTransfer', label: 'Blob Data Transfer', used: 145.1, limit: 10000000, unit: 'kB' },
+  { id: 'blobSimple', label: 'Blob Simple Operations', used: 10, limit: 10000, unit: '回' },
+  { id: 'blobAdvanced', label: 'Blob Advanced Operations', used: 28, limit: 2000, unit: '回' },
+  { id: 'buildCpu', label: 'Build CPU Minutes', used: 1242, limit: null, unit: '分' },
+];
+const vercelUsageForm = document.getElementById('vercelUsageForm');
+const vercelUsageRows = document.getElementById('vercelUsageRows');
+const numberFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
+const validUsage = value => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+let savedVercelUsage = {};
+try {
+  const stored = JSON.parse(localStorage.getItem(vercelUsageKey));
+  if (stored && typeof stored === 'object') savedVercelUsage = stored;
+} catch { /* Show the dated initial values. */ }
+function formatUsage(metric, value) {
+  if (metric.unit === '分') return Math.floor(value / 60) + '時間' + numberFormat.format(value % 60) + '分';
+  if (metric.unit === '秒') return Math.floor(value / 60) + '分' + numberFormat.format(value % 60) + '秒';
+  if (metric.unit === 'MB' && value >= 1000) return numberFormat.format(value / 1000) + ' GB';
+  if (metric.unit === 'kB' && value >= 1000000) return numberFormat.format(value / 1000000) + ' GB';
+  if (metric.unit === 'kB' && value >= 1000) return numberFormat.format(value / 1000) + ' MB';
+  return numberFormat.format(value) + ' ' + metric.unit;
+}
+const initialUsageDate = '2026-11-26';
+const surgeThreshold = 0.25;
+function getUsageChange(used, previous) {
+  if (!validUsage(previous?.used)) return { text: '比較なし', surge: false };
+  if (previous.used === 0) return { text: used === 0 ? '増減なし' : '0から増加', surge: false };
+  const difference = (used - previous.used) / previous.used;
+  const surge = difference >= surgeThreshold;
+  return {
+    text: (difference > 0 ? '+' : '') + numberFormat.format(difference * 100) + '%' + (surge ? ' 急増' : ''),
+    surge,
+  };
+}
+function renderVercelUsage() {
+  vercelUsageRows.replaceChildren();
+  for (const metric of vercelMetrics) {
+    const saved = savedVercelUsage[metric.id];
+    const recorded = new Date(saved?.recordedAt);
+    const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
+    const used = hasSavedValue ? saved.used : metric.used;
+    const ratio = metric.limit === null ? null : used / metric.limit;
+    const warning = ratio !== null && ratio > 0.75;
+    const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
+    const previous = hasSavedValue ? saved.previous : null;
+    const change = getUsageChange(used, previous);
+    const row = vercelUsageRows.insertRow();
+    row.className = 'border-b border-slate-800';
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.className = 'text-left py-2 pr-4 font-medium';
+    name.textContent = metric.label;
+    row.appendChild(name);
+    for (const value of [
+      formatUsage(metric, used),
+      metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
+      ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
+      change.text,
+      hasSavedValue ? formatVercelDate(recorded) + ' 手入力' : initialUsageDate,
+    ]) {
+      const cell = row.insertCell();
+      cell.className = 'py-2 pr-4 whitespace-nowrap';
+      cell.textContent = value;
+    }
+    if (warning) {
+      row.cells[3].style.color = '#fca5a5';
+      row.cells[3].style.fontWeight = '700';
+    }
+    if (validUsage(previous?.used)) {
+      const baseline = document.createElement('small');
+      baseline.className = 'block text-slate-400';
+      const previousDate = new Date(previous.recordedAt);
+      baseline.textContent = (Number.isFinite(previousDate.getTime()) ? formatVercelDate(previousDate) : initialUsageDate)
+        + 'の ' + formatUsage(metric, previous.used);
+      row.cells[4].appendChild(baseline);
+    }
+    if (change.surge) {
+      row.cells[4].style.color = '#fca5a5';
+      row.cells[4].style.fontWeight = '700';
+    }
+    const input = document.createElement('input');
+    input.name = metric.id;
+    input.type = 'number';
+    input.min = '0';
+    input.max = String(Number.MAX_SAFE_INTEGER);
+    input.step = metric.unit === '回' ? '1' : 'any';
+    input.placeholder = metric.unit;
+    input.setAttribute('aria-label', metric.label + '（' + metric.unit + '）');
+    input.className = 'w-28 rounded bg-slate-900 border border-slate-600 p-2';
+    row.insertCell().appendChild(input);
+  }
+}
+if (vercelUsageRows) renderVercelUsage();
+vercelUsageForm?.addEventListener('submit', event => {
+  event.preventDefault();
+  const pending = Object.fromEntries(vercelMetrics.flatMap(metric => {
+    const used = vercelUsageForm.elements.namedItem(metric.id).valueAsNumber;
+    if (!validUsage(used)) return [];
+    const current = savedVercelUsage[metric.id];
+    const previous = validUsage(current?.used) && Number.isFinite(Date.parse(current.recordedAt))
+      ? { used: current.used, recordedAt: current.recordedAt }
+      : { used: metric.used };
+    return [[metric.id, { used, recordedAt: new Date().toISOString(), previous }]];
+  }));
+  const status = document.getElementById('vercelUsageFeedback');
+  if (!Object.keys(pending).length) {
+    status.textContent = '記録する使用量を入力してください。';
+    return;
+  }
+  const updated = { ...savedVercelUsage, ...pending };
+  try {
+    localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
+    savedVercelUsage = updated;
+    renderVercelUsage();
+    status.textContent = '確認した値を記録しました。';
+  } catch {
+    status.textContent = 'ブラウザーに記録できませんでした。';
+  }
+});
+document.getElementById('vercelCheck')?.addEventListener('click', async event => {
+  const button = event.currentTarget;
+  const status = document.getElementById('vercelCheckStatus');
+  button.disabled = true;
+  status.textContent = '確認中…';
+  try {
+    const response = await fetchWithDeadline('/vercel-availability', { headers: { 'X-CSRF-Token': button.dataset.csrf } });
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    status.textContent = formatVercelDate(new Date(result.checkedAt)) + ' JST　' + result.checks.map(item => {
+      const summary = item.paused ? 'Vercelで停止中（HTTP ' + item.status + '）'
+        : item.status === null ? '接続できません'
+        : item.status >= 200 && item.status < 300 ? '応答あり（HTTP ' + item.status + '）'
+        : '要確認（HTTP ' + item.status + '）';
+      return item.label + '　' + summary;
+    }).join(' ／ ');
+  } catch {
+    status.textContent = '稼働状態を確認できませんでした。';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+void loadMemberNotes();

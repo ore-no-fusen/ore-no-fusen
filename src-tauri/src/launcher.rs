@@ -320,7 +320,9 @@ fn shortcut_item_from_content(path: &Path, content: &str) -> Option<QuickOpenIte
     if !note_has_tag(&tags, "shortcut") {
         return None;
     }
-    let path_str = path.to_string_lossy().to_string();
+    // Sync scans a canonical base (Windows \\?\ prefix), while the launcher
+    // saves ordinary paths. Keep the same identity before applying saved order.
+    let path_str = dunce::simplified(path).to_string_lossy().to_string();
     let filename = path.file_name()?.to_string_lossy();
     let (_, _, context) = logic::parse_filename(&filename);
     Some(QuickOpenItem {
@@ -370,14 +372,16 @@ fn load_shortcut_items_strict(base_path: &Path) -> Result<Vec<QuickOpenItem>, St
         }
     }
     let order = load_launcher_order()?;
-    Ok(merge_ordered_items(
-        order
-            .orders
-            .get("shortcut")
-            .map(Vec::as_slice)
-            .unwrap_or(&[]),
-        items,
-    ))
+    let paths = sync_order_paths(order.orders.get("shortcut").map(Vec::as_slice).unwrap_or(&[]));
+    Ok(merge_ordered_items(&paths, items))
+}
+
+// The sync directory was canonicalized before scanning. Resolve saved aliases
+// too (including Windows 8.3 paths), without changing the stored launcher order.
+fn sync_order_paths(paths: &[String]) -> Vec<String> {
+    paths.iter().map(|path| dunce::canonicalize(path)
+        .map(|resolved| resolved.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| path.clone())).collect()
 }
 
 fn cached_shortcut_items(base_path: &Path) -> Result<Vec<QuickOpenItem>, String> {
@@ -686,6 +690,8 @@ struct WebShareSyncState {
     revoked_ids: HashSet<String>,
     #[serde(default)]
     snapshot_ids: HashMap<String, String>,
+    #[serde(default)]
+    order_file_ids: HashMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -965,6 +971,10 @@ pub(crate) async fn fusen_sync_quick_launcher_to_web(
         sync_state.revoked_ids.insert(note_id);
         summary.revoked += 1;
     }
+    let order_entries = items.iter().map(|item| {
+        let relative = Path::new(&item.path).canonicalize().ok()?.strip_prefix(&base).ok()?.to_string_lossy().replace('\\', "/");
+        note_ids_by_path.get(&relative).map(|id| crate::web_launcher_order::Entry { note_id: id.clone(), generation: 1 })
+    }).collect::<Option<Vec<_>>>();
     let sync_total=items.len();
     for (index,item) in items.into_iter().enumerate() {
         progress("apply",index,sync_total);
@@ -1033,6 +1043,21 @@ pub(crate) async fn fusen_sync_quick_launcher_to_web(
     }
     if let Err(error)=crate::web_create::cleanup_published(&client,&token,&share_folder,&account_subject,&snapshots,&request_files).await {
         crate::logger::log_info(&format!("[Web同期] 作成済み要求の整理を保留: {error}"));
+    }
+    if summary.held.is_empty() {
+        let result = async {
+            let entries = order_entries.ok_or("表示順の付箋IDを確認できません")?;
+            let pc = crate::gdrive::load_or_create_pc_device()?;
+            let order = crate::web_launcher_order::LauncherOrder { schema_version: 1,
+                account_subject: account_subject.clone(), pc_id: pc.pc_id.clone(), name: pc.pc_name, entries };
+            let reserved = sync_state.order_file_ids.get(&pc.pc_id).cloned();
+            crate::web_launcher_order::publish(crate::web_share_snapshot::GdriveShareDrive::new(&client, &token),
+                &share_folder, &order, reserved.as_deref(), |id| {
+                    sync_state.order_file_ids.insert(pc.pc_id.clone(), id.to_owned());
+                    persist_web_share_sync_state(&state_path, &sync_state)
+                }).await
+        }.await;
+        if let Err(error) = result { summary.held.push(format!("ランチャーの表示順: {error}")); }
     }
     crate::logger::log_info(&format!("[Web同期] 完了: {}ms / 送信{} 受信{} 変更なし{} 保留{}", sync_started.elapsed().as_millis(), summary.uploaded, summary.applied, summary.unchanged, summary.held.len()));
     Ok(summary)
@@ -2524,6 +2549,26 @@ mod tests {
         let paths: Vec<String> = result.into_iter().map(|item| item.path).collect();
 
         assert_eq!(paths, vec!["a.md", "b.md", "c.md"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn sync_canonical_paths_preserve_saved_launcher_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let normal_dir = dunce::simplified(dir.path()).to_path_buf();
+        let a = normal_dir.join("a.md");
+        let b = normal_dir.join("b.md");
+        let content = "---\ntags: [shortcut]\n---\nBody";
+        fs::write(&a, content).unwrap();
+        fs::write(&b, content).unwrap();
+        let items = vec![
+            shortcut_item_from_content(&a.canonicalize().unwrap(), content).unwrap(),
+            shortcut_item_from_content(&b.canonicalize().unwrap(), content).unwrap(),
+        ];
+        let saved = vec![b.to_string_lossy().into_owned(), a.to_string_lossy().into_owned()];
+        let result = merge_ordered_items(&sync_order_paths(&saved), items);
+        let expected = vec![dunce::canonicalize(&b).unwrap(), dunce::canonicalize(&a).unwrap()];
+        assert_eq!(result.into_iter().map(|item| PathBuf::from(item.path)).collect::<Vec<_>>(), expected);
     }
 
     #[test]

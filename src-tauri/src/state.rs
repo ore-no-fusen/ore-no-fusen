@@ -64,6 +64,9 @@ pub struct CreateRecipeNoteRequest {
 
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
 pub struct AppState {
+    /// ファイル選択画面で利用者が許可した外部画像。
+    #[serde(skip)]
+    pub approved_external_images: std::collections::HashSet<std::path::PathBuf>,
     #[serde(skip)]
     pub member: Option<crate::member_identity::MemberLocal>,
     /// Runtime cache of Settings.analytics_consent; never persisted separately.
@@ -117,11 +120,15 @@ pub struct BackupRecord {
 pub struct Settings {
     #[serde(alias = "basePath")]
     pub base_path: Option<String>,
+    #[serde(default)]
+    pub approved_external_images: std::collections::HashSet<std::path::PathBuf>,
     #[serde(default = "default_language")]
     pub language: String,
     #[serde(alias = "autoStart")]
     #[serde(default = "default_auto_start")]
     pub auto_start: bool,
+    #[serde(default = "default_show_startup_screen")]
+    pub show_startup_screen: bool,
     /// MSIX版でデスクトップショートカットの初回確認を表示済みか。
     #[serde(default)]
     pub desktop_shortcut_prompted: bool,
@@ -236,6 +243,9 @@ fn default_settings_theme() -> String {
 fn default_auto_start() -> bool {
     true
 }
+fn default_show_startup_screen() -> bool {
+    true
+}
 fn default_monthly_backup_enabled() -> bool {
     true
 }
@@ -247,8 +257,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             base_path: None,
+            approved_external_images: Default::default(),
             language: default_language(),
             auto_start: default_auto_start(),
+            show_startup_screen: true,
             desktop_shortcut_prompted: false,
             analytics_consent: None,
             analytics_consent_reconfirmation_version: None,
@@ -285,5 +297,18 @@ impl Default for Settings {
             monthly_backup_interval_days: default_monthly_backup_interval_days(),
             backup_include_trash: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod startup_screen_tests {
+    use super::Settings;
+    #[test]
+    fn startup_screen_defaults_visible_and_persists_an_explicit_off() {
+        let mut value=serde_json::to_value(Settings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("show_startup_screen");
+        let legacy:Settings=serde_json::from_value(value).unwrap();assert!(legacy.show_startup_screen);
+        let mut disabled=legacy;disabled.show_startup_screen=false;
+        let loaded:Settings=serde_json::from_str(&serde_json::to_string(&disabled).unwrap()).unwrap();assert!(!loaded.show_startup_screen);assert_eq!(loaded.auto_start,disabled.auto_start);
     }
 }

@@ -84,7 +84,7 @@ export default function AnalyticsConsentDialog({ language, onAccept, onDecline, 
             {en ? 'Decide later' : '今は決めない'}
           </button>
         </div>
-        <p className="mt-3 text-xs text-slate-500">{en ? 'Your choice is recorded as a setting. Feature usage information is sent only if you agree.' : '選択内容は設定状況として記録します。協力を選ぶまで、機能の利用情報は送りません。'}</p>
+        <p className="mt-3 text-xs text-slate-500">{en ? 'This choice controls weekly sharing. This PC also keeps feature counts that you can review and send once from Settings.' : 'この選択は週次報告に適用します。PC内にたまる利用回数は、設定で確認して個別に送ることができます。'}</p>
         {saveError && <p role="alert" className="mt-2 text-sm text-red-700">{en ? 'Could not save your choice. Please try again.' : '選択を保存できませんでした。もう一度お試しください。'}</p>}
       </MessageSurface>
     </div>

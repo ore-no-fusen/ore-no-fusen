@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
+import { renderReleaseInventory } from './release-inventory.mjs';
 import { fileURLToPath } from 'node:url';
 import { buildUsageComparison, ANALYSIS_FEATURES } from './member-usage-analysis.mjs';
 
@@ -18,7 +19,7 @@ const USAGE_STATES = {
   empty: { label: '機能名の記録なし（実利用は不明）', description: '今週の通信は届きましたが機能名はありません。閲覧のみ・未使用・記録漏れを区別できません。', color: 'text-amber-300' },
   stale: { label: '今週分はまだ届いていない', description: '以前の情報はありますが、今週の使い方はまだ分かりません。', color: 'text-sky-300' },
   disabled: { label: '利用情報の送信がオフ', description: '最後に届いた情報では、利用記録を送らない設定でした。現在の設定は未確認です。', color: 'text-slate-300' },
-  postponed: { label: '保留（今は決めない）', description: '「今は決めない」が届いています。機能利用の情報は収集しません。', color: 'text-amber-300' },
+  postponed: { label: '保留（今は決めない）', description: '「今は決めない」が届いています。週次の機能利用情報は受信しません。', color: 'text-amber-300' },
   not_presented: { label: '協力の案内前', description: '最後に届いた設定では、まだ協力の案内を表示していません。', color: 'text-sky-300' },
   unanswered: { label: '案内済み・未回答', description: '案内したことは確認できましたが、選択は届いていません。閉じた理由や現在の状態は分かりません。', color: 'text-amber-300' },
   unknown: { label: '情報がなく、まだ分からない', description: '分析情報を確認できません。設定・未起動・通信失敗などの理由は不明です。', color: 'text-slate-300' },
@@ -147,7 +148,7 @@ function writeUsageAnalysis(comparison,environment,supplement={}) {
   fs.writeFileSync(outputPath,JSON.stringify({schema:1,environment,scope:'all_members',...supplement,historicalLimitations:[
     '計測スキーマ3の導入前にFirestore/端末へ保存されていない日別履歴は復元できません。',
     '旧会員の初回7日間は、計測開始後に新たな実利用が観測されるまで比較対象になりません。',
-    '同意拒否・不明の会員には機能利用情報を収集せず、同意撤回時は保存済み履歴を削除します。',
+    '週次報告は同意済みの会員から受信し、同意撤回時は週次履歴を削除します。',
   ],...comparison},null,2),'utf8');
   return outputPath;
 }
@@ -228,12 +229,44 @@ function survivalStats(members, today = new Date()) {
   return { today: seen.filter(d => d === currentDay).length, week: seen.filter(d => d >= firstDay).length, unknown: members.length - seen.length };
 }
 
-async function publishAnnouncement(token, title, body, audience = 'all', memberNumber = null, memberNumbers = new Set(), environment = 'production', featureName = null) {
+function estimateAudience(members, item, now = new Date()) {
+  const cutoff = Date.parse(item.createdAt);
+  if (!members || !Number.isFinite(cutoff)) return null;
+  const segment = item.segment;
+  const feature = segment.startsWith('feature_week_used:') ? segment.split(':')[1] : null;
+  const reported = segment === 'feature_active' || Object.hasOwn(FEATURE_LABELS, feature);
+  const week = isoWeek(now);
+  if (reported && isoWeek(new Date(cutoff)) !== week) return null;
+  const rules = {
+    all: () => true,
+    veteran: m => m.generalNumber >= 10000 && m.generalNumber <= 10049,
+    newcomer: m => m.generalNumber >= 10100,
+  };
+  const matches = reported
+    ? m => m.usageConsent === true && m.usageWeek === week && Array.isArray(m.usageFeatures)
+      && (feature ? m.usageFeatures.includes(feature) : m.usageFeatures.some(name => Object.hasOwn(FEATURE_LABELS, name)))
+    : segment.startsWith('member:') ? m => 'member:' + m.generalNumber === segment
+    : Object.hasOwn(rules, segment) ? rules[segment] : null;
+  return matches ? { count: members.filter(m => Date.parse(m.registeredAt) <= cutoff && matches(m)).length, reported, checkedAt: now.toISOString() } : null;
+}
+
+function loadNotes(file) {
+  try {
+    const notes = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!notes || Array.isArray(notes) || typeof notes !== 'object') throw new Error();
+    return notes;
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw new Error('会員メモを読み込めませんでした');
+  }
+}
+
+async function publishAnnouncement(token, title, body, audience = 'all', memberNumber = null, memberNumbers = new Set(), environment = 'production', featureName = null, members = null, snapshotAt = new Date()) {
   const root = firestoreRoot(environment);
   if (typeof title !== 'string' || !title.trim() || title.length > 120 || typeof body !== 'string' || !body.trim() || body.length > 10000) {
     throw new Error('タイトル（120文字以内）と本文（10000文字以内）を入力してください');
   }
-  const segments = new Set(['all', 'veteran', 'newcomer', 'feature_active', 'feature_inactive', 'iphone_week_unused']);
+  const segments = new Set(['all', 'veteran', 'newcomer', 'feature_active', 'feature_inactive', 'iphone_week_unused', 'postponed', 'not_presented', 'unanswered', 'disabled']);
   const features = new Set(Object.keys(FEATURE_LABELS));
   let segment = audience;
   if (audience === 'member') {
@@ -253,6 +286,8 @@ async function publishAnnouncement(token, title, body, audience = 'all', memberN
   const id = crypto.randomUUID();
   const name = `${root}/announcements/${id}`;
   const value = { title: title.trim(), body: body.trim(), segment, active: true, createdAt: createdAt.toISOString(), expiresAt: expiresAt.toISOString() };
+  const estimate = estimateAudience(members, value, snapshotAt);
+  if (estimate) value.audienceEstimate = estimate;
   const response = await fetchWithDeadline(`https://firestore.googleapis.com/v1/projects/${serviceAccount.project_id}/databases/(default)/documents:commit`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -260,6 +295,44 @@ async function publishAnnouncement(token, title, body, audience = 'all', memberN
   });
   if (!response.ok) throw new Error(`Firestoreへの保存に失敗しました (${response.status})`);
   return id;
+}
+
+async function fetchAnnouncementReads(token, environment, id, cursor) {
+  const parent = firestoreRoot(environment) + '/announcements/' + id;
+  const pageSize = 25;
+  const query = {
+    from: [{ collectionId: 'announcement_reads' }],
+    where: { fieldFilter: { field: { fieldPath: 'expires_at' }, op: 'GREATER_THAN', value: { timestampValue: new Date().toISOString() } } },
+    orderBy: [{ field: { fieldPath: 'expires_at' }, direction: 'ASCENDING' }, { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+  };
+  const request = async (operation, data) => {
+    const response = await fetchWithDeadline('https://firestore.googleapis.com/v1/' + parent + ':' + operation, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) throw new Error('既読情報を取得できません');
+    return response.json();
+  };
+  if (cursor === null) {
+    const rows = await request('runAggregationQuery', { structuredAggregationQuery: {
+      structuredQuery: query, aggregations: [{ alias: 'total', count: {} }],
+    } });
+    return { count: Number(rows.find(row => row.result)?.result.aggregateFields.total.integerValue ?? 0) };
+  }
+  if (cursor) {
+    const [expires, member] = cursor.split(',');
+    if (!Number.isFinite(Date.parse(expires)) || !/^\d{5,10}$/.test(member)) throw new Error('既読情報のページ指定が無効です');
+    query.startAt = { before: false, values: [{ timestampValue: expires }, { referenceValue: parent + '/announcement_reads/' + member }] };
+  }
+  const rows = await request('runQuery', { structuredQuery: { ...query, limit: pageSize + 1 } });
+  const docs = rows.flatMap(row => row.document ? [row.document] : []);
+  const page = docs.slice(0, pageSize);
+  const last = page.at(-1);
+  return {
+    entries: page.map(doc => JSON.parse(doc.fields.payload.stringValue)),
+    next: docs.length > pageSize ? last.fields.expires_at.timestampValue + ',' + last.name.split('/').at(-1) : null,
+  };
 }
 
 async function fetchFirestoreAnnouncements(token, environment = 'production') {
@@ -302,12 +375,30 @@ async function stopAnnouncement(token, id, environment = 'production') {
   if (!response.ok) throw new Error(`配信停止に失敗しました (${response.status})`);
 }
 
-async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined) {
+async function checkVercelAvailability() {
+  const origin = 'https://ore-no-fusen.vercel.app';
+  const targets = [
+    { label: 'トップページ', path: '/' },
+    { label: 'iPhoneビューア', path: '/viewer' },
+  ];
+  return Promise.all(targets.map(async ({ label, path }) => {
+    try {
+      const response = await fetch(origin + path, { signal: AbortSignal.timeout(5000), redirect: 'manual' });
+      await response.body?.cancel();
+      return { label, status: response.status, paused: response.headers.get('x-vercel-error') === 'DEPLOYMENT_DISABLED' };
+    } catch {
+      return { label, status: null, paused: false };
+    }
+  }));
+}
+
+async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined, members = null, notesFile = path.join(rootDir, 'my', 'member-dashboard-notes-' + environment + '.json')) {
   firestoreRoot(environment);
   const csrfToken = crypto.randomBytes(32).toString('hex');
   let currentToken = dbToken;
   let currentHtml = html;
   let currentMemberNumbers = memberNumbers;
+  let snapshotAt = new Date();
   let tokenAt = Date.now();
   const effectiveRefreshFn = refreshFn || (() => collectStats(environment, true));
   const server = createServer(async (request, response) => {
@@ -316,6 +407,12 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
     if (request.method === 'GET' && request.url === '/') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       response.end(currentHtml.replaceAll('__CSRF_TOKEN__', csrfToken));
+      return;
+    }
+    if (request.method === 'GET' && request.url === '/vercel-availability' && request.headers['x-csrf-token'] === csrfToken) {
+      const checks = await checkVercelAvailability();
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ checkedAt: new Date().toISOString(), checks }));
       return;
     }
     if (request.method === 'GET' && request.url === '/feature-usage' && request.headers['x-csrf-token'] === csrfToken) {
@@ -340,6 +437,31 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
       } catch { response.writeHead(503); response.end(); }
       return;
     }
+    if (request.method === 'GET' && request.url === '/member-notes' && request.headers['x-csrf-token'] === csrfToken) {
+      try {
+        const notes = loadNotes(notesFile);
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(notes));
+      } catch { response.writeHead(503); response.end(); }
+      return;
+    }
+    if (request.method === 'GET' && request.url.startsWith('/announcement-reads?') && request.headers['x-csrf-token'] === csrfToken) {
+      const query = new URL(request.url, 'http://localhost').searchParams;
+      const id = query.get('id');
+      if (!id || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id)) {
+        response.writeHead(400); response.end(); return;
+      }
+      try {
+        if (Date.now() - tokenAt > 50 * 60 * 1000) {
+          currentToken = await getAccessToken('https://www.googleapis.com/auth/datastore');
+          tokenAt = Date.now();
+        }
+        const data = await fetchAnnouncementReads(currentToken, environment, id, query.get('cursor'));
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(data));
+      } catch { response.writeHead(503); response.end(); }
+      return;
+    }
     if (request.method === 'GET' && request.url === '/announcement-history' && request.headers['x-csrf-token'] === csrfToken) {
       try {
         if (Date.now() - tokenAt > 50 * 60 * 1000) {
@@ -348,7 +470,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         }
         const announcements = await fetchFirestoreAnnouncements(currentToken, environment);
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        response.end(JSON.stringify(announcements));
+        response.end(JSON.stringify(announcements.map(item => item.audienceEstimate || !members ? item : { ...item, currentAudience: estimateAudience(members, item, snapshotAt) })));
       } catch {
         response.writeHead(503); response.end();
       }
@@ -360,6 +482,8 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         const refreshed = await effectiveRefreshFn();
         currentHtml = refreshed.html;
         if (refreshed.members) {
+          members = refreshed.members;
+          snapshotAt = new Date();
           currentMemberNumbers = new Set(refreshed.members.map(m => m.generalNumber));
         }
         if (refreshed.dbToken) {
@@ -375,7 +499,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
       }
       return;
     }
-    if (request.method !== 'POST' || !['/announcements', '/announcement-stop'].includes(request.url) || request.headers.origin !== origin || request.headers['x-csrf-token'] !== csrfToken || request.headers['content-type'] !== 'application/json') {
+    if (request.method !== 'POST' || !['/announcements', '/announcement-stop', '/member-notes'].includes(request.url) || request.headers.origin !== origin || request.headers['x-csrf-token'] !== csrfToken || request.headers['content-type'] !== 'application/json') {
       response.writeHead(403); response.end(); return;
     }
     try {
@@ -385,6 +509,30 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         if (input.length > 25000) throw new Error('入力が長すぎます');
       }
       const data = JSON.parse(input);
+      if (request.url === '/member-notes') {
+        if (!currentMemberNumbers.has(data.number) || typeof data.note !== 'string' || data.note.length > 120) {
+          throw new Error('登録済みの会員番号と120文字以内のメモを指定してください');
+        }
+        fs.mkdirSync(path.dirname(notesFile), { recursive: true });
+        const lock = notesFile + '.lock';
+        const fd = fs.openSync(lock, 'wx');
+        const temp = notesFile + '.' + crypto.randomUUID() + '.tmp';
+        try {
+          const notes = loadNotes(notesFile);
+          const note = data.note.trim();
+          if (note) notes[data.number] = note;
+          else delete notes[data.number];
+          fs.writeFileSync(temp, JSON.stringify(notes, null, 2) + '\n', { flag: 'wx' });
+          fs.renameSync(temp, notesFile);
+          response.writeHead(200, { 'Content-Type': 'application/json' });
+          response.end(JSON.stringify({ note }));
+        } finally {
+          fs.closeSync(fd);
+          fs.rmSync(lock, { force: true });
+          fs.rmSync(temp, { force: true });
+        }
+        return;
+      }
       if (Date.now() - tokenAt > 50 * 60 * 1000) {
         currentToken = await getAccessToken('https://www.googleapis.com/auth/datastore');
         tokenAt = Date.now();
@@ -395,7 +543,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         response.end(JSON.stringify({ stopped: true }));
       } else {
         const { title, body, audience, memberNumber, featureName } = data;
-        const id = await publishAnnouncement(currentToken, title, body, audience, memberNumber, currentMemberNumbers, environment, featureName);
+        const id = await publishAnnouncement(currentToken, title, body, audience, memberNumber, currentMemberNumbers, environment, featureName, members, snapshotAt);
         response.writeHead(201, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ id }));
       }
@@ -472,8 +620,8 @@ async function fetchFirestoreMembers(token, environment = 'production') {
   return results;
 }
 
-async function fetchFirestoreUsageHistory(token, environment = 'production') {
-  const prefix = `${firestoreRoot(environment)}/usage_history`;
+async function fetchFirestoreUsageHistory(token, environment = 'production', collection = 'usage_history') {
+  const prefix = `${firestoreRoot(environment)}/${collection}`;
   const results=[]; let pageToken='';
   do {
     const url=`https://firestore.googleapis.com/v1/${prefix}?pageSize=300${pageToken?`&pageToken=${encodeURIComponent(pageToken)}`:''}`;
@@ -592,6 +740,33 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
     </tr>
   `).join('');
 
+  const localReports = featureStats.localReports;
+  const monthlyReports = new Map();
+  for (const report of localReports ?? []) {
+    for (const [month, counts] of Object.entries(report.months ?? {})) {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !counts) continue;
+      if (!monthlyReports.has(month)) monthlyReports.set(month, []);
+      monthlyReports.get(month).push(counts);
+    }
+  }
+  const monthlyReportMarkup = [...monthlyReports.keys()].sort().reverse().map(month => {
+    const reports = monthlyReports.get(month);
+    let total = 0;
+    const rows = Object.entries(FEATURE_LABELS).map(([name, label]) => {
+      const recorded = reports.map(counts => counts[name]).filter(count => Number.isSafeInteger(count) && count > 0 && count <= 1_000_000_000);
+      const count = recorded.reduce((sum, value) => sum + value, 0);
+      total += count;
+      return `<tr><td class="py-1">${label}</td><td class="text-right">${recorded.length}</td><td class="text-right">${count.toLocaleString('ja-JP')}</td></tr>`;
+    }).join('');
+    return `<details class="mt-2 rounded border border-slate-700 p-3"><summary class="cursor-pointer">${month} ／ ${reports.length}台 ／ ${total.toLocaleString('ja-JP')}回</summary>
+      <table class="mt-2 w-full text-sm"><thead><tr class="text-left"><th>機能</th><th class="text-right">記録ありPC</th><th class="text-right">回数</th></tr></thead><tbody>${rows}</tbody></table></details>`;
+  }).join('');
+  const legacyReports = (localReports ?? []).filter(report => Object.values(report.counts ?? {}).some(count => Number.isSafeInteger(count) && count > 0));
+  const localUsageRows = Object.entries(FEATURE_LABELS).map(([name, label]) => {
+    const recordedCounts = legacyReports.map(report => report.counts?.[name])
+      .filter(count => Number.isSafeInteger(count) && count > 0 && count <= 1_000_000_000);
+    return `<tr class="border-b border-slate-800"><td class="py-2">${label}</td><td class="text-right">${recordedCounts.length}</td><td class="text-right">${recordedCounts.reduce((total, count) => total + count, 0).toLocaleString('ja-JP')}</td></tr>`;
+  }).join('');
   const observation = featureStats.gaObservation;
   const hasGaObservation = observation && /^\d{4}-\d{2}-\d{2}$/.test(observation.date) && Number.isSafeInteger(observation.users) && observation.users >= 0;
   const todayDau = hasGaObservation ? observation.users : '—';
@@ -642,6 +817,35 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
       </button>
     </div>
 
+    <section class="glass p-6 rounded-2xl shadow-xl space-y-5" data-dashboard-group="resources" hidden>
+      <h2 class="text-lg font-bold">Vercel リソース確認</h2>
+      <div>
+        <p class="text-sm text-slate-400">Hobbyチーム全体・直近30日。初期値は2026-11-26に公式Usageで確認。無料枠の75%超は赤、100%超は上限超過です。前回記録から25%以上増えると「急増」と表示します。</p>
+        <p class="text-sm text-slate-400 mt-1">6.3.0対応のVercel本番デプロイ開始は11月23日23:58（JST）。CPUの日別グラフでは11月23〜25日に増加が見られました。</p>
+        <div class="flex flex-wrap gap-4 mt-3 text-sm">
+          <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/~/usage" target="_blank" rel="noopener noreferrer">Vercel Usageを開く</a>
+          <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/ore-no-fusen/observability/vercel-functions" target="_blank" rel="noopener noreferrer">関数別の使用状況を開く</a>
+        </div>
+      </div>
+      <form id="vercelUsageForm">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">確認日</th><th scope="col">公式Usageから転記</th></tr></thead>
+            <tbody id="vercelUsageRows"></tbody>
+          </table>
+        </div>
+        <button class="rounded-lg border border-slate-600 px-4 py-2 mt-4 text-sm" type="submit">入力した使用量を記録</button>
+        <p id="vercelUsageFeedback" class="text-sm text-slate-400 mt-2" role="status">記録はこのブラウザーに保存されます。前回比は直近30日集計どうしを比較します。</p>
+      </form>
+      <div class="border-t border-slate-700 pt-4">
+        <h3 class="font-semibold">本番の応答</h3>
+        <button id="vercelCheck" data-csrf="__CSRF_TOKEN__" class="rounded-lg border border-slate-600 px-4 py-2 mt-2 text-sm" type="button">稼働を確認</button>
+        <p id="vercelCheckStatus" class="text-sm text-slate-300 mt-2" role="status">未確認。トップページとiPhoneビューアに各1回アクセスします。</p>
+      </div>
+    </section>
+
+    ${renderReleaseInventory()}
+
     <!-- Metric Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
       <div class="glass p-5 rounded-2xl shadow-xl">
@@ -690,7 +894,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
         <select id="memberSort" aria-label="並べ替え" class="bg-slate-900 border border-slate-600 rounded-lg p-2"><option value="number">会員番号順</option><option value="recent">通信が新しい順</option><option value="minutes">起動時間が長い順</option></select>
       </div>
       <p class="text-xs text-slate-400">最終通信日は日本時間。時刻のない過去の記録は日本日付未確認。累計起動時間は同意済みの報告値。未集計は利用ゼロを意味しません。</p>
-      <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-slate-600 text-slate-400"><th>会員番号・★ポイント</th><th>アプリ版</th><th>最終通信日（日本時間）</th><th>累計起動時間</th><th>利用情報の状態</th></tr></thead><tbody id="memberRows"></tbody></table></div>
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b border-slate-600 text-slate-400"><th>会員番号・★ポイント</th><th>アプリ版</th><th>最終通信日（日本時間）</th><th>累計起動時間</th><th>利用情報の状態</th><th>会員メモ（このPC）</th></tr></thead><tbody id="memberRows" data-token="__CSRF_TOKEN__"></tbody></table></div>
       <div class="flex items-center justify-between"><span id="memberPageStatus" aria-live="polite"></span><div class="flex gap-2"><button id="memberPrev" class="border rounded-lg px-3 py-2">前へ</button><button id="memberNext" class="border rounded-lg px-3 py-2">次へ</button></div></div>
     </div>
 
@@ -732,6 +936,15 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
     </div>
     <div data-dashboard-group="features" class="glass p-6 rounded-2xl shadow-xl space-y-3">
       <h2 class="text-lg font-bold">今週の機能別利用者</h2>
+      <section id="local-usage-reports" class="my-4 rounded-xl border border-slate-700 p-4">
+        <h3 class="font-semibold">PCから任意提供された利用回数</h3>
+        <p class="mt-2 text-sm text-slate-400">各月の台数は、その月を提供したPCの数です。月ごとに提供元が異なります。</p>
+        ${localReports == null ? '<p>取得できませんでした。</p>' : localReports.length === 0 ? '<p>提供はまだ届いていません。</p>' : `
+          <p class="mt-2 text-sm">提供元 ${localReports.length} 台</p>
+          ${monthlyReportMarkup || '<p class="mt-2 text-sm">月別の提供はまだ届いていません。</p>'}
+          ${legacyReports.length ? `<h4 class="mt-4 font-semibold">月別記録開始前（提供元 ${legacyReports.length} 台）</h4><table class="mt-2 w-full text-sm"><thead><tr class="text-left"><th>機能</th><th class="text-right">記録ありPC</th><th class="text-right">累計回数</th></tr></thead><tbody>${localUsageRows}</tbody></table>` : ''}
+        `}
+      </section>
       <p class="text-sm text-slate-400"><span id="featureWeek">${featureStats.week}</span>（UTC）・利用人数は会員ごとに1回だけ数えます。全会員比の分母は全会員 <span id="featureTotal">${totalMembers}</span>人です。</p>
       <p class="text-sm text-amber-300">今週の報告者: <span id="featureReporting">${featureStats.reporting}</span> / <span id="featureCoverageTotal">${totalMembers}</span>人。機能別の今週の報告者内記録率は「記録あり人数 ÷ 判定できた人数」です。利用記録があるか、今週の対応情報で計測可能と確認できた報告者だけを分母にします。閲覧確認は本文への操作後に5秒間表示した記録で、読了や閲覧だけの利用を保証しません。旧版の閲覧は不明です。機能名なし・未計測・情報不足は未使用とは扱いません。判定できた人数が0人なら割合は不明です。</p>
       <p class="text-sm text-slate-400">クイックランチャーへしまうは計測対応版から届いた情報だけで判定します。旧版の未計測は利用ゼロではありません。タグ一括格納は成功した付箋1枚につき1回記録します。</p>
@@ -747,18 +960,22 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
 
     ${canPublish ? `<div class="glass p-6 rounded-2xl shadow-xl space-y-4">
       <h2 class="text-lg font-bold">開発者からのお便り</h2>
-        <p class="text-sm text-slate-400">公開後30日間有効。対応版のPCアプリが起動中なら約3時間ごとに受信確認します。旧版は最大24時間かかります。「配信中」は受信完了を示す表示ではありません。</p>
+        <p class="text-sm text-slate-400">公開後30日間有効。対応版のPCアプリは通常約24時間ごとに受信確認します。旧版や終了中の端末では反映時間が異なります。「配信中」は受信完了を示す表示ではありません。</p>
       <form id="announcementForm" class="space-y-3">
         <label class="block text-sm text-slate-300" for="audience">宛先</label>
         <select id="audience" name="audience" required class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3">
           <option value="all">全会員</option>
           <option value="veteran">古参会員（番号10000〜10049）</option>
           <option value="newcomer">新規会員（番号10100以降）</option>
-          <option value="feature_active">今週の機能利用あり</option>
-          <option value="feature_inactive">今週の計測対応済み記録に機能名なし（同意済み）</option>
+          <option value="feature_active">使った機能が分かる（今週の利用あり）</option>
+          <option value="feature_inactive">機能名の記録なし（実利用は不明）</option>
           <option value="feature_week_used">今週、指定した機能を使用</option>
-          <option value="feature_week_unused">今週、計測対応済みの記録で機能名なし（同意済み）</option>
+          <option value="feature_week_unused">今週、指定した機能の利用なし（同意済み）</option>
           <option value="iphone_week_unused">今週、iPhoneへ送信・iPhoneから受信をしていない（利用分析に同意済み）</option>
+          <option value="postponed">保留（今は決めない）</option>
+          <option value="not_presented">協力の案内前</option>
+          <option value="unanswered">案内済み・未回答</option>
+          <option value="disabled">利用情報の送信がオフ</option>
           <option value="member">会員番号を指定</option>
         </select>
         <select id="featureName" name="featureName" hidden class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3" aria-label="対象の機能">
@@ -961,8 +1178,10 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
     });
     const audienceLabels = {
       all: '全会員', veteran: '古参会員（番号10000〜10049）', newcomer: '新規会員（番号10100以降）',
-      feature_active: '今週の機能利用あり', feature_inactive: '今週の機能利用なし（利用分析に同意済み）',
+      feature_active: '使った機能が分かる（今週の利用あり）', feature_inactive: '機能名の記録なし（実利用は不明）',
       iphone_week_unused: '今週、iPhone送受信なし（利用分析に同意済み）',
+      postponed: '保留（今は決めない）', not_presented: '協力の案内前',
+      unanswered: '案内済み・未回答', disabled: '利用情報の送信がオフ',
     };
     const featureLabels = ${JSON.stringify(FEATURE_LABELS)};
     function audienceText(segment) {
@@ -972,6 +1191,54 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
       if (segment.startsWith('feature_week_unused:')) return '今週未使用: ' + (featureLabels[segment.slice(20)] || segment.slice(20));
       return segment;
     }
+    async function loadAnnouncementReads(announcement, cursor) {
+      const query = new URLSearchParams({ id: announcement.id });
+      if (cursor !== null) query.set('cursor', cursor);
+      const response = await fetchWithDeadline('/announcement-reads?' + query, { headers: { 'X-CSRF-Token': '__CSRF_TOKEN__' } });
+      if (!response.ok) throw new Error('既読情報を取得できませんでした');
+      return response.json();
+    }
+
+    function addAnnouncementReads(card, heading, announcement, loadCount) {
+      if (announcement.segment.startsWith('member:') || !/^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}$/.test(announcement.id)) return;
+      const count = document.createElement('p');
+      count.className = 'mt-1 text-sm text-emerald-300';
+      const rows = document.createElement('ul');
+      rows.className = 'mt-2 text-sm';
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'mt-2 rounded border border-slate-600 px-2 py-1 text-sm';
+      const updateCount = async () => {
+        count.textContent = '既読を集計中…';
+        try {
+          const result = await loadAnnouncementReads(announcement, null);
+          count.textContent = '既読確認 ' + result.count + '人（個人別記録は直近90日）';
+        } catch (error) { count.textContent = error.message; }
+      };
+      let cursor = '';
+      more.textContent = '既読明細を表示';
+      more.addEventListener('click', async () => {
+        more.disabled = true;
+        try {
+          const page = await loadAnnouncementReads(announcement, cursor);
+          for (const item of page.entries) {
+            const row = document.createElement('li');
+            row.textContent = '#' + item.generalNumber + ' · ' + new Date(item.displayedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + ' JST';
+            rows.append(row);
+          }
+          if (!rows.children.length) rows.textContent = '確認できた既読報告はありません';
+          cursor = page.next;
+          more.hidden = !cursor;
+          more.textContent = '次の25件';
+        } catch (error) { more.textContent = error.message + '（再試行）'; }
+        finally { more.disabled = false; }
+      });
+      heading.append(count);
+      card.append(rows, more);
+      if (loadCount) void updateCount();
+      else card.addEventListener('toggle', () => { if (card.open && !count.textContent) void updateCount(); });
+    }
+
     async function loadAnnouncementHistory() {
       const container = document.getElementById('announcementHistory');
       const status = document.getElementById('announcementHistoryStatus');
@@ -995,8 +1262,16 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
           const body = document.createElement('pre');
           body.className = 'mt-3 whitespace-pre-wrap break-words font-sans text-sm';
           body.textContent = announcement.body;
-          heading.appendChild(meta);
+          const count = document.createElement('p');
+          count.className = 'mt-1 text-sm text-slate-300';
+          const estimate = announcement.audienceEstimate || announcement.currentAudience;
+          const basis = announcement.audienceEstimate ? '投稿時に参照した' : 'ダッシュボード取得時の';
+          count.textContent = (estimate
+            ? basis + (estimate.reported ? '利用報告で該当 ' : '会員データで対象 ') + estimate.count + '人（' + new Date(estimate.checkedAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + ' JST）'
+            : '対象人数は集計できません') + ' · 実受信件数は未計測';
+          heading.append(meta, count);
           card.append(heading, body);
+          addAnnouncementReads(card, heading, announcement, container.children.length < 10);
           if (announcement.active === true && announcement.expiresAt > new Date().toISOString()) {
             const stop = document.createElement('button');
             stop.type = 'button';
@@ -1022,7 +1297,7 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
       } catch (error) { status.textContent = error.message; }
     }
     document.getElementById('refreshAnnouncementHistory')?.addEventListener('click', loadAnnouncementHistory);
-    void loadAnnouncementHistory();
+    buttons.announcements?.addEventListener('click', loadAnnouncementHistory, { once: true });
     if (announcementForm) announcementForm.addEventListener('submit', async event => {
       event.preventDefault();
       const button = announcementForm.querySelector('button');
@@ -1179,9 +1454,10 @@ async function collectStatsData(environment, canPublish) {
   ]);
   const gaToken=gaAuth?.token??null;
 
-  const [members,history, gaData] = await Promise.all([
+  const [members,history, localReports, gaData] = await Promise.all([
     fetchFirestoreMembers(dbToken, environment),
     fetchFirestoreUsageHistory(dbToken,environment),
+    fetchFirestoreUsageHistory(dbToken, environment, 'local_usage_reports').catch(() => null),
     (environment === 'production' && gaToken ? fetchGa4Data(gaToken) : Promise.resolve({ dauData: null, eventData: null, featData: null, weeklyFeatureData:null, weeklyFeatureError:environment==='development'?'GA4 is not queried for the development environment':gaAuth?.error??'GA4 authentication was unavailable' })).catch(() => {
       console.warn('GA4 request failed; weekly data will be marked unavailable.');
       return { dauData: null, eventData: null, featData: null, weeklyFeatureData:null, weeklyFeatureError:'GA4 request failed due to network or API response error' };
@@ -1242,6 +1518,7 @@ async function collectStatsData(environment, canPublish) {
   const comparison=buildUsageComparison(members,history,new Date(),analysisKey());
   const latestGaDate = Object.keys(gaDauMap).sort().at(-1);
   featureStats.gaObservation = latestGaDate ? {date:latestGaDate,users:gaDauMap[latestGaDate].activeUsers} : null;
+  featureStats.localReports = localReports;
   featureStats.webUsage = gaData.webUsage ?? null;
   featureStats.webAccess = gaData.webAccess ?? null;
   const ga4WeeklyFeatures=weeklyGaFeatureRows(gaData.weeklyFeatureData);
@@ -1342,7 +1619,7 @@ async function main() {
   console.log(`対象環境: ${environment}`);
   if (open) {
     console.log(`Updated: ${stats.htmlPath}`);
-    await serveDashboard(stats.html, stats.dbToken, true, new Set(stats.members.map(m => m.generalNumber)), environment, () => collectStats(environment, true));
+    await serveDashboard(stats.html, stats.dbToken, true, new Set(stats.members.map(m => m.generalNumber)), environment, () => collectStats(environment, true), undefined, stats.members);
   } else {
     console.log(`総会員数: ${stats.totalMembers}人 (最新番号: #${stats.latestNumber})`);
     console.log(`本日新規: +${stats.todayNew}人 / 昨日新規: +${stats.yesterdayNew}人`);
@@ -1352,7 +1629,7 @@ async function main() {
   }
 }
 
-export { webUsageRows, collectStats, collectUsageAnalysis, survivalStats, featureUsageStats, isoWeek, publishAnnouncement, stopAnnouncement, serveDashboard, generateHtml, fetchFirestoreMembers, fetchFirestoreUsageHistory, fetchFirestoreAnnouncements, parseOptions, writeUsageAnalysis, weeklyGaFeatureRows };
+export { estimateAudience, webUsageRows, collectStats, collectUsageAnalysis, survivalStats, featureUsageStats, isoWeek, publishAnnouncement, stopAnnouncement, serveDashboard, generateHtml, fetchFirestoreMembers, fetchFirestoreUsageHistory, fetchFirestoreAnnouncements, parseOptions, writeUsageAnalysis, weeklyGaFeatureRows };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   main().catch(err => {

@@ -10,11 +10,12 @@ Microsoft Store向けMSIXを唯一の正式配布形式とし、既存MSI・NSIS
 </p>
 
 <p class="version-info">
-配布設計 v2.8 / 2026-11-09
+配布設計 v2.9 / 2026-11-14
 </p>
 
 ---
 
+> 2026-11-15の運用改定：①worktreeで対象テスト、②採用分をdevelopへまとめ候補の全体試験1回とMSIX実機確認、③同じ候補をmain/Storeへ反映する。正本は `docs/010_RELEASE.md` と `docs/201_TEST_SELECTION_POLICY.md`。以下の毎回全件CI・旧STEP番号・main→develop同期PRの記載は移行前の実装状態を示す。自動化の対応実装と検証前に、既存の必要チェックを無断で省略しない。
 ## 1 目的
 
 本章では、Microsoft Store向けMSIXへの一本化、既存利用者の移行、更新、自動起動、winget、署名、データ保持を定義します。
@@ -62,7 +63,7 @@ winget install --id 9N4MW0V2MVVG --source msstore
 
 ### 段階的な非公開化
 
-現在の開発リポジトリは移行期間中は公開のまま維持する。6.1.0のStore公開後およそ3か月を目安に、6.2/7等の節目で非公開化を判断する。自動実行ではなく、旧リンクの残影響とCI/Vercel/Git認証を確認する。公開資料の更新手順は `docs/PUBLIC_GUIDE_MAINTENANCE.md` を参照する。
+現在の開発リポジトリは移行期間中は公開のまま維持する。6.1.0のStore公開後およそ3か月を目安に、6.2/7等の節目で非公開化を判断する。自動実行ではなく、旧リンクの残影響とCI/Vercel/Git認証を確認する。公開資料の更新手順は `docs/302_PUBLIC_GUIDE_MAINTENANCE.md` を参照する。
 
 旧MSI/NSIS版（最終移行版5.0.0）の更新経路は、非公開化後も維持する要件から外す。今回の準備では既存Release資産を先行削除しない。公開ガイドの完成前に旧Pagesを停止しない。
 
@@ -148,6 +149,34 @@ MSIX版のショートカット名は「俺の付箋（Store版）」とし、5.
 ## 7 更新
 
 Store MSIXの更新はMicrosoft Storeが管理します。Store版では起動時にStoreが返す更新の有無だけを確認し、更新があればStoreを開く案内を表示します。アプリ自身によるダウンロード・インストールは行いません。
+
+更新確認はメインウィンドウだけが起動後に行います。配布形式の取得失敗・未知の形式では確認を止め、旧デスクトップ用の更新へ進みません。Store確認の失敗もデスクトップ用更新への切替理由にはしません。非MSIXと正常判定した場合だけ、互換経路としてTauri updaterを使用します。
+
+```mermaid
+sequenceDiagram
+    participant Main as メイン画面
+    participant Rust as Rust配布判定
+    participant Update as 更新サービス
+    Main->>Rust: 配布形式を取得
+    alt MSIX
+        Main->>Rust: Store更新確認
+        Rust->>Update: Windows StoreContext
+        Update-->>Rust: 更新結果・失敗
+        Rust-->>Main: 更新結果・失敗
+        alt Store確認に失敗
+            Main->>Main: 確認を停止
+        else 確認成功
+            Main->>Main: 更新があれば案内
+        end
+    else desktop
+        Main->>Update: Tauri updaterで確認
+        Update-->>Main: 更新案内の有無
+    else 判定失敗・不明
+        Main->>Main: 確認を停止
+    end
+```
+
+<p class="mermaid-caption">図 7-1 配布形式別の更新確認と失敗時の停止</p>
 
 更新案内は付箋の復元完了後も表示を維持し、利用者が「あとで」「Storeを開く」またはウィンドウを閉じる操作をするまで、自動では非表示・最小化しません。更新がない場合は従来どおり起動画面を最小化します。
 
@@ -237,7 +266,7 @@ sequenceDiagram
 
 ---
 
-通常開発の全件Vitest・型検査はGitHubのPR検査へ集約する。PC hookは差分検査と対象時のアプリE2E（--grep-invert @ci-guide）を担当し、ガイド日英2件はCIで検査する。修正中の対象テストと実機確認はPCに残す。develop統合後のfrontend・rustは、現在SHAで同じrepoの最新成功PR、親base/head、ソースtree全体、OS image版・Node/Rust・関連環境設定、24時間以内の証跡を照合する。artifactのdigestと単一JSONを検証し、gateも参照元の最新成功を再確認する。欠落・期限切れ・不一致・API障害は通常の全検査に戻る。再利用後に参照元が変わればgateを失敗させる。main・PR・手動実行・2回目以降のattemptは全検査を行う。正式提出物・実機確認は従来どおり実施する。全検査へ戻す際はActionsのRe-run all jobs（全ジョブ再実行）を選び、成功済みの再利用jobも再実行する。通常CIは変更範囲を判定します。文書コンテンツだけの場合は文書の差分と必要な文書build/リンク検査を実施し、フロント・Rust・分析・MSIX検査は起動しません。文書内の設定/スクリプト/依存やアプリ変更が混在する場合は、全単体・型・Rustを検査し、コード変更ではWeb/API production buildとTauri向けフロントビルドを検証します。GitHubではMSIXを作成せず、梱包・署名・導入・起動はこのPCで正本 `docs/010_RELEASE.md` に従って検証します。必要な検査の失敗や不明はgateで拒否し、docs-v2のbuildも同じTestに集約します。このPCでMSIXを作成する場合も前提のCI・実機確認を省略しません。工程ごとの期限とrun固有の状態・1日保持の診断成果物を使い、共有statusブランチへ書込みません。ローカル静的ビルドは隔離コピーを用い、元APIソースを移動せず、生成物切替えをtransactionで回復します。詳細は開発リポジトリの `docs/AUTOMATION_OPERATIONS.md`を参照します。
+通常開発の全件Vitest・型検査はGitHubのPR検査へ集約する。PC hookは差分検査と対象時のアプリE2E（--grep-invert @ci-guide）を担当し、ガイド日英2件はCIで検査する。修正中の対象テストと実機確認はPCに残す。develop統合後のfrontend・rustは、現在SHAで同じrepoの最新成功PR、親base/head、ソースtree全体、OS image版・Node/Rust・関連環境設定、24時間以内の証跡を照合する。artifactのdigestと単一JSONを検証し、gateも参照元の最新成功を再確認する。欠落・期限切れ・不一致・API障害は通常の全検査に戻る。再利用後に参照元が変わればgateを失敗させる。main・PR・手動実行・2回目以降のattemptは全検査を行う。正式提出物・実機確認は従来どおり実施する。全検査へ戻す際はActionsのRe-run all jobs（全ジョブ再実行）を選び、成功済みの再利用jobも再実行する。通常CIは変更範囲を判定します。文書コンテンツだけの場合は文書の差分と必要な文書build/リンク検査を実施し、フロント・Rust・分析・MSIX検査は起動しません。文書内の設定/スクリプト/依存やアプリ変更が混在する場合は、全単体・型・Rustを検査し、コード変更ではWeb/API production buildとTauri向けフロントビルドを検証します。GitHubではMSIXを作成せず、梱包・署名・導入・起動はこのPCで正本 `docs/010_RELEASE.md` に従って検証します。必要な検査の失敗や不明はgateで拒否し、docs-v2のbuildも同じTestに集約します。このPCでMSIXを作成する場合も前提のCI・実機確認を省略しません。工程ごとの期限とrun固有の状態・1日保持の診断成果物を使い、共有statusブランチへ書込みません。ローカル静的ビルドは隔離コピーを用い、元APIソースを移動せず、生成物切替えをtransactionで回復します。詳細は開発リポジトリの `docs/016_AUTOMATION_OPERATIONS.md`を参照します。
 
 ## 9 制約と検証
 
@@ -268,6 +297,7 @@ sequenceDiagram
 | 8 | v2.6 | 26-10-27 | 文書コンテンツだけのCIを分離し、設計書buildとgate判定をTestへ集約 |
 | 9 | v2.7 | 26-10-28 | PC/CIの検査分担とPR成功証跡による統合後検証を追加 |
 | 10 | v2.8 | 26-11-09 | §3・§4・§8を正本 `docs/010_RELEASE.md` の現行フローへ整合。CI生成MSIX・Store自動提出・タグ作成の旧フロー記述を現行手順から外し、図 8-1 を廃止済みの旧フローとして明示 |
+| 11 | v2.9 | 26-11-14 | 配布形式の判定失敗・不明時に旧更新へ進まない停止条件と更新確認シーケンスを追加 |
 
 </div>
 

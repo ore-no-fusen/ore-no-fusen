@@ -12,14 +12,7 @@ import {
 import { createFeedbackConversationStore } from '../../lib/store';
 import { feedbackEnvironment, feedbackDiscordConversationFieldName } from '../../lib/environment';
 import { conversationMemberNumber } from '../../../members/lib/conversation-number';
-import {
-  createPrivateImageViewUrl,
-  FeedbackImageStorageError,
-  getPrivateImageFileMetadata,
-} from '../../lib/appwrite-storage';
-
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+import { BLOB_IMAGE_ID, readFeedbackImage } from '../../lib/blob-storage';
 
 function corsHeaders() {
   return {
@@ -82,20 +75,24 @@ export async function POST(req: Request) {
       createdAt: now, updatedAt: now,
     });
     const conversation = await store.getConversation(conversationId);
-    const verifiedFileIds: string[] = [];
-    for (const fileId of providedFileIds) {
-      if (!conversation?.appwriteUserId) throw new FeedbackRequestError('Image not found', 404);
-      const metadata = await getPrivateImageFileMetadata(fileId);
-      const expectedRead = `read("user:${conversation.appwriteUserId}")`;
-      const expectedDelete = `delete("user:${conversation.appwriteUserId}")`;
-      if (!ALLOWED_IMAGE_TYPES.has(metadata.mimeType)
-        || metadata.byteSize < 1
-        || metadata.byteSize > MAX_IMAGE_BYTES
-        || !metadata.permissions.includes(expectedRead)
-        || !metadata.permissions.includes(expectedDelete)) {
-        throw new FeedbackRequestError('Invalid image file', 400);
+    const blobImages: ({ fileId: string } & NonNullable<Awaited<ReturnType<typeof readFeedbackImage>>>)[] = [];
+    let imagesOmitted = providedFileIds.some(fileId => !BLOB_IMAGE_ID.test(fileId));
+    if (imagesOmitted && body.allowTextOnlyOnImageFailure !== true) {
+      throw new FeedbackRequestError('Image not found', 404);
+    }
+    if (!imagesOmitted) {
+      try {
+        for (const fileId of providedFileIds) {
+          const image = await readFeedbackImage(conversationId, fileId);
+          if (!image) throw new FeedbackRequestError('Image not found', 404);
+          blobImages.push({ fileId, ...image });
+        }
+      } catch (error) {
+        // Only opt-in clients can report omitted attachments. Preserve ownership errors.
+        if (body.allowTextOnlyOnImageFailure !== true || error instanceof FeedbackRequestError) throw error;
+        imagesOmitted = true;
+        blobImages.length = 0;
       }
-      verifiedFileIds.push(metadata.fileId);
     }
     const recentMessages = await store.listLatestMessages(conversationId, 5);
     const memberNumber = await conversationMemberNumber(conversationId).catch(() => null);
@@ -122,18 +119,24 @@ export async function POST(req: Request) {
       },
       timestamp: now,
     };
-    const discordImageUrls = await Promise.all(
-      verifiedFileIds.map((fileId) => createPrivateImageViewUrl(fileId)),
-    );
-
     const discordUrl = new URL(webhookUrl);
     discordUrl.searchParams.set('wait', 'true');
+    const payload = {
+      embeds: [embed],
+    };
+    const form = blobImages.length ? new FormData() : null;
+    if (form) {
+      const attachments = blobImages.map(({ file, extension }, id) => {
+        const filename = `image-${id + 1}.${extension}`;
+        form.append(`files[${id}]`, file, filename);
+        return { id, filename };
+      });
+      form.set('payload_json', JSON.stringify({ ...payload, attachments }));
+    }
     const discordResponse = await fetchWithDeadline(discordUrl.toString(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        embeds: [embed, ...discordImageUrls.map((url) => ({ image: { url } }))],
-      }),
+      headers: form ? undefined : { 'Content-Type': 'application/json' },
+      body: form ?? JSON.stringify(payload),
       signal: discordFetchSignal(),
     });
     if (!discordResponse.ok) {
@@ -162,19 +165,16 @@ export async function POST(req: Request) {
       conversationId,
       authorType: 'user',
       body: content,
+      ...(blobImages.length ? { sentImageIds: blobImages.map(image => image.fileId) } : {}),
       createdAt: now,
       readByUser: true,
       shadowOnly: false,
     });
 
-    return NextResponse.json({ success: true, conversationId, secretToken }, { headers: corsHeaders() });
+    return NextResponse.json({ success: true, conversationId, secretToken, ...(imagesOmitted ? { imagesOmitted: true } : {}) }, { headers: corsHeaders() });
   } catch (error) {
     if (error instanceof FeedbackRequestError) {
       return NextResponse.json({ error: error.message }, { status: error.status, headers: corsHeaders() });
-    }
-    if (error instanceof FeedbackImageStorageError) {
-      const status = error.status >= 500 ? 503 : 404;
-      return NextResponse.json({ error: status === 503 ? 'Image storage unavailable' : 'Image not found' }, { status, headers: corsHeaders() });
     }
     console.error('Feedback conversation message error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500, headers: corsHeaders() });

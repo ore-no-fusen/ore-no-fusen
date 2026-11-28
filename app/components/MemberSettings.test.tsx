@@ -7,6 +7,47 @@ vi.mock('@tauri-apps/api/event',()=>({listen:vi.fn(async(name:string,handler:any
 import MemberSettings from './MemberSettings';
 beforeEach(()=>{ipc.handlers.clear();ipc.invoke.mockReset();ipc.invoke.mockImplementation(async(command:string)=>command==='get_settings'?{analytics_consent:'granted',language:'ja'}:{generalNumber:10000});});
 afterEach(cleanup);
+
+it('週次報告を停止していても、表示した回数を明示操作でだけ単発送信できる', async () => {
+  const counts = { note_edited: 7 };
+  const history = { months: { '2026-09': { note_edited: 4, tag_add: 2 }, '2026-11': counts }, legacy: { note_created: 2 } };
+  ipc.invoke.mockImplementation(async (command: string) => {
+    if (command === 'get_settings') return { analytics_consent: 'denied' };
+    if (command === 'member_local_usage') return history;
+    if (command === 'member_share_local_usage') throw new Error('offline');
+    return { generalNumber: 10000 };
+  });
+  render(<MemberSettings language="ja"/>);
+  await screen.findByText('現在の設定：送信しない');
+  fireEvent.click(screen.getByRole('button', { name: '現在の回数を表示する' }));
+  await screen.findByRole('heading', { name: '月ごとの利用推移' });
+  expect(screen.getByRole('combobox', { name: '明細に表示する月' })).toHaveProperty('value', '2026-11');
+  const chart = screen.getByRole('img', { name: '機能別の月間利用回数' });
+  const editLine = chart.querySelector('[data-feature=note_edited] path');
+  const tagLine = chart.querySelector('[data-feature=tag_add] path');
+  expect(editLine?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
+  expect(editLine?.getAttribute('stroke')).not.toBe(tagLine?.getAttribute('stroke'));
+  expect(chart.textContent).toContain('26/10');
+  for (const name of ['すぐ書ける', '強調できる', 'そこにある']) {
+    expect(screen.getByRole('group', { name: new RegExp(name) })).toBeTruthy();
+  }
+  expect(screen.getByRole('rowheader', { name: /3-02.*検索画面を開く/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'タグの追加' }));
+  expect(chart.querySelector('[data-feature=tag_add]')).toBeNull();
+  expect(chart.querySelector('[data-feature=note_edited]')).toBeTruthy();
+  expect(ipc.invoke.mock.calls.some(([name]) => name === 'member_share_local_usage')).toBe(false);
+  const send = screen.getByRole('button', { name: 'この月だけ送信する' });
+  fireEvent.click(send);
+  await screen.findByText(/送信の完了を確認できませんでした/);
+  ipc.invoke.mockResolvedValue(undefined);
+  fireEvent.click(send);
+  await screen.findByText('利用回数を送信しました。');
+  expect(ipc.invoke).toHaveBeenLastCalledWith('member_share_local_usage', { months: { '2026-11': counts }, legacy: {} });
+  fireEvent.click(screen.getByRole('button', { name: '記録済みの全期間を送信する' }));
+  await screen.findByText('利用回数を送信しました。');
+  expect(ipc.invoke).toHaveBeenLastCalledWith('member_share_local_usage', history);
+  expect(screen.getByText('現在の設定：送信しない')).toBeTruthy();
+});
 it('初回と同じ設定として表示し、停止時にサーバー同期も行う',async()=>{
  render(<MemberSettings language="ja"/>);
  await screen.findByText('現在の設定：協力する');

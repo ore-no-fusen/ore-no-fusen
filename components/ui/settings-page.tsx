@@ -59,6 +59,7 @@ import {
 } from "@/app/utils/crystalFormatEditor"
 import {
     ackFeedbackConversationMessages,
+    loadFeedbackConversationImage,
     getFeedbackAppVersion,
     linkFeedbackMember,
     markFeedbackConversationActive,
@@ -1543,6 +1544,13 @@ function GeneralSection({ settings, onUpdate, t }: SectionProps) {
                 </div>
             </section>
                 </SettingsItemCard>
+                <SettingsItemCard number={8} title={isEnglish ? 'Show startup screen' : '起動中の画面を表示する'} description={isEnglish ? 'Show the logo and progress while starting. Changes apply on the next launch.' : '起動中のロゴと進み具合を表示します。変更は次回起動から反映されます。'} current={settings.show_startup_screen !== false ? (isEnglish ? 'On' : 'オン') : (isEnglish ? 'Off' : 'オフ')}>
+                  <div className="flex items-center justify-between gap-4">
+                    <Label htmlFor="show-startup-screen">{isEnglish ? 'Show startup screen' : '起動中の画面を表示する'}</Label>
+                    <Switch id="show-startup-screen" checked={settings.show_startup_screen !== false} onCheckedChange={value=>onUpdate('show_startup_screen',value)} />
+                  </div>
+                  <p className="text-sm text-muted-foreground mt-2">{isEnglish ? 'Notes are restored normally when off. Errors and required setup are still shown.' : 'オフでも付箋は通常どおり復元します。エラーや必要な設定は表示します。'}</p>
+                </SettingsItemCard>
             </div>
         </div>
     )
@@ -2683,12 +2691,49 @@ function FeedbackSection({ t, language }: { t: (key: any) => string; language: L
 type BoardMessage = {
     messageId: string;
     authorType: 'user' | 'developer';
+    sentImageIds?: string[];
+    replyImageIds?: string[];
     body: string;
     createdAt: string;
     readByUser: boolean;
 };
 
-function ConversationMessageBubble({ message, isEnglish, inThread = false }: { message: BoardMessage; isEnglish: boolean; inThread?: boolean }) {
+function ConversationImage({ fileId, identity, isEnglish, sentByUser }: {
+    fileId: string; identity: { conversationId: string; secretToken: string }; isEnglish: boolean; sentByUser: boolean
+}) {
+    const { conversationId, secretToken } = identity
+    const [source, setSource] = useState<string | null>(null)
+    const [failed, setFailed] = useState(false)
+    useEffect(() => {
+        const controller = new AbortController()
+        let objectUrl: string | undefined
+        setSource(null)
+        setFailed(false)
+        loadFeedbackConversationImage({ conversationId, secretToken }, fileId, controller.signal).then(blob => {
+            if (controller.signal.aborted) return
+            objectUrl = URL.createObjectURL(blob)
+            setSource(objectUrl)
+        }).catch(() => {
+            if (!controller.signal.aborted) setFailed(true)
+        })
+        return () => {
+            controller.abort()
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [conversationId, secretToken, fileId])
+    if (failed) return <p className={`text-xs ${sentByUser ? 'text-gray-300' : 'text-gray-500'}`}>{isEnglish ? 'Image unavailable' : '画像を表示できません'}</p>
+    if (!source) return null
+    const alt = sentByUser
+        ? (isEnglish ? 'Image you sent' : '送信した画像')
+        : (isEnglish ? 'Image from the developer' : '開発者からの画像')
+    // The object URL is fetched with the recipient's conversation credentials.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={source} alt={alt} className="mt-2 max-h-80 max-w-full rounded object-contain" />
+}
+
+function ConversationMessageBubble({ message, isEnglish, identity, inThread = false }: {
+    message: BoardMessage; isEnglish: boolean; identity: { conversationId: string; secretToken: string }; inThread?: boolean
+}) {
     const reply = message.authorType === 'user' ? parseAnnouncementReply(message.body) : null
     const date = new Date(message.createdAt)
     return (
@@ -2703,6 +2748,9 @@ function ConversationMessageBubble({ message, isEnglish, inThread = false }: { m
                     {inThread ? (isEnglish ? '↳ Reply to this letter' : '↳ このお便りへの返信') : `↳ お便り「${reply.title}」への返信`}
                 </div>}
                 <div className="whitespace-pre-wrap break-words">{reply ? reply.reply : message.body}</div>
+                {(message.authorType === 'user' ? message.sentImageIds : message.replyImageIds)?.map(fileId =>
+                    <ConversationImage key={fileId} fileId={fileId} identity={identity} isEnglish={isEnglish} sentByUser={message.authorType === 'user'} />
+                )}
                 {!Number.isNaN(date.getTime()) && <time className={`mt-1 block text-right text-xs ${message.authorType === 'user' ? 'text-gray-300' : 'text-gray-500'}`}>
                     {date.toLocaleString(isEnglish ? 'en-US' : 'ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                 </time>}
@@ -2752,6 +2800,7 @@ function DeveloperConversationSection({ language }: { language: Language }) {
     const [sending, setSending] = useState(false)
     const [deleting, setDeleting] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [imageSendNotice, setImageSendNotice] = useState<string | null>(null)
     const [newDeveloperReply, setNewDeveloperReply] = useState(false)
     const timeline = useMemo(() => buildConversationTimeline(announcements, messages), [announcements, messages])
     const historyRef = useRef<HTMLDivElement>(null)
@@ -2785,6 +2834,24 @@ function DeveloperConversationSection({ language }: { language: Language }) {
             if (historyRef.current) historyRef.current.scrollTop = historyRef.current.scrollHeight
         })
     }, [loading, timeline])
+
+    useEffect(() => {
+        const history = historyRef.current
+        if (!history || loading || typeof IntersectionObserver === 'undefined') return
+        const observer = new IntersectionObserver(entries => {
+            if (document.visibilityState !== 'visible') return
+            for (const entry of entries) {
+                const id = (entry.target as HTMLElement).dataset.announcementDisplayId
+                if (entry.isIntersecting && id) {
+                    invoke('member_mark_announcement_displayed', { id })
+                        .then(() => observer.unobserve(entry.target))
+                        .catch(() => { })
+                }
+            }
+        }, { root: history })
+        history.querySelectorAll('[data-announcement-display-id]').forEach(element => observer.observe(element))
+        return () => observer.disconnect()
+    }, [announcements, loading, timeline])
 
     const loadMessages = useCallback(async (quiet = false): Promise<boolean> => {
         if (document.visibilityState !== 'visible') return false
@@ -2870,12 +2937,22 @@ function DeveloperConversationSection({ language }: { language: Language }) {
 
         setSending(true)
         setError(null)
+        setImageSendNotice(null)
         const uploadedAttachmentIds: string[] = []
+        let imageUploadFailed = false
         try {
             await linkFeedbackMember(conversationIdentity);
             const appVersion = await getFeedbackAppVersion()
-            for (const file of target ? [] : selectedImages) {
-                uploadedAttachmentIds.push(await uploadFeedbackAttachment(conversationIdentity, file))
+            try {
+                for (const file of target ? [] : selectedImages) {
+                    uploadedAttachmentIds.push(await uploadFeedbackAttachment(conversationIdentity, file))
+                }
+            } catch {
+                imageUploadFailed = true
+                await Promise.all(uploadedAttachmentIds.map((fileId) =>
+                    deleteFeedbackUploadedAttachment(conversationIdentity, fileId).catch(() => false)
+                ))
+                uploadedAttachmentIds.length = 0
             }
             const response = await fetch(`${await resolveFeedbackApiBaseUrl()}/conversation/messages`, {
                 method: 'POST',
@@ -2885,6 +2962,7 @@ function DeveloperConversationSection({ language }: { language: Language }) {
                     type: 'message',
                     content,
                     fileIds: uploadedAttachmentIds,
+                    allowTextOnlyOnImageFailure: true,
                     contact: '',
                     systemInfo: 'User opened settings board',
                     version: appVersion,
@@ -2892,6 +2970,12 @@ function DeveloperConversationSection({ language }: { language: Language }) {
             })
             if (!response.ok) throw new Error(`Server error: ${response.status}`)
             const result = await response.json().catch(() => null)
+            if (result?.imagesOmitted === true) {
+                imageUploadFailed = true
+                await Promise.all(uploadedAttachmentIds.map((fileId) =>
+                    deleteFeedbackUploadedAttachment(conversationIdentity, fileId).catch(() => false)
+                ))
+            }
             if (result?.conversationId && result?.secretToken) {
                 saveFeedbackConversationIdentity({
                     conversationId: result.conversationId,
@@ -2902,7 +2986,10 @@ function DeveloperConversationSection({ language }: { language: Language }) {
             setDraft('')
             setReplyDraft('')
             setReplyTarget(null)
-            setSelectedImages([])
+            if (!imageUploadFailed) setSelectedImages([])
+            if (imageUploadFailed) setImageSendNotice(isEnglish
+                ? 'Your message was sent, but the images could not be sent. The images remain selected so you can try again.'
+                : '本文は送信しましたが、画像は送信できませんでした。画像は選択したまま残っています。')
             scrollToLatestRef.current = true
             setSending(false)
             const refreshed = await loadMessages(true)
@@ -2979,8 +3066,8 @@ function DeveloperConversationSection({ language }: { language: Language }) {
                         </div>
                     ) : (
                         timeline.map((item) => item.kind === 'announcement' ? (
+                        <div key={item.key} data-announcement-display-id={item.announcement.id}>
                         <AnnouncementCard
-                            key={item.key}
                             announcement={item.announcement}
                             onReply={() => { setReplyTarget(item.announcement); setReplyDraft('') }}
                             replying={replyTarget?.id === item.announcement.id}
@@ -2991,9 +3078,10 @@ function DeveloperConversationSection({ language }: { language: Language }) {
                             sending={sending}
                             error={Boolean(error)}
                         >
-                            {item.replies.map((message) => <ConversationMessageBubble key={message.messageId} message={message} isEnglish={isEnglish} inThread />)}
+                            {item.replies.map((message) => <ConversationMessageBubble key={message.messageId} message={message} identity={conversationIdentity} isEnglish={isEnglish} inThread />)}
                         </AnnouncementCard>
-                        ) : <ConversationMessageBubble key={item.key} message={item.message} isEnglish={isEnglish} />)
+                        </div>
+                        ) : <ConversationMessageBubble key={item.key} message={item.message} identity={conversationIdentity} isEnglish={isEnglish} />)
                     )}
                 </div>
 
@@ -3016,6 +3104,9 @@ function DeveloperConversationSection({ language }: { language: Language }) {
                         <div role="status" className="rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-sm text-blue-950">
                             {isEnglish ? 'A new reply from the developer has arrived.' : '開発者から新しい返信が届きました。'}
                         </div>
+                    )}
+                    {imageSendNotice && (
+                        <div role="status" className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{imageSendNotice}</div>
                     )}
                     {error && (
                         <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

@@ -37,11 +37,10 @@ export function bucketAnonymousCount(count: number): string {
 export function trackEvent(eventName: string, params: AnalyticsParams = {}) {
   if (typeof window === 'undefined') return;
   const isTauri = '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
-  if (isTauri && (window as Window & { __FUSEN_ANALYTICS_GRANTED__?: boolean }).__FUSEN_ANALYTICS_GRANTED__ !== true) return;
   if (isTauri && (eventName === 'feature_used' || eventName === 'note_created')) {
     const feature = eventName === 'note_created' ? 'note_created' : params.feature_name;
     if (typeof feature === 'string' && (feature === 'note_created' || ALLOWED_FEATURE_NAMES.has(feature))) {
-      countMemberFeature(feature);
+      countMemberFeature(feature, (window as Window & { __FUSEN_ANALYTICS_GRANTED__?: boolean }).__FUSEN_ANALYTICS_GRANTED__ === true ? 'both' : 'local');
     }
     return;
   }

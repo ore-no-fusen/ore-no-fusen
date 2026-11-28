@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
+import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
+
+test('任意提供の累計は台数と回数を表示し、取得不能と未提供を区別する', () => {
+  const html = localReports => generateHtml([], 0, 0, 0, 0, [], [], '', { today: 0, week: 0, unknown: 0 }, false, 'development', { ...featureUsageStats([]), localReports });
+  assert.match(html([{ counts: { note_edited: 7 } }, { counts: { note_edited: 3 } }]), /提供元 2 台/);
+  assert.match(html([{ counts: { note_edited: 7 } }, { counts: { note_edited: 3 } }]), /付箋の編集<\/td><td class="text-right">2<\/td><td class="text-right">10<\/td>/);
+  assert.match(html([{ months: { '2026-11': { note_edited: 3 } } }, { months: { '2026-11': { note_edited: 7 } } }]), /2026-11 ／ 2台 ／ 10回/);
+  assert.match(html([]), /提供はまだ届いていません/);
+  assert.match(html(null), /取得できませんでした/);
+});
 
 test('保留は明示報告だけで判定し、未到着・未案内・未回答・拒否と混同しない',()=>{
   const states=featureUsageStats([
@@ -313,17 +325,25 @@ test('個別宛ては登録済みの会員番号だけを保存し、不正な�
   } finally { globalThis.fetch = originalFetch; }
 });
 
-test('指定した機能とiPhone送受信未使用を宛先として保存できる', async () => {
+test('指定した機能とiPhone送受信未使用および同意状態を宛先として保存できる', async () => {
   const originalFetch = globalThis.fetch;
   const writes = [];
   globalThis.fetch = async (_url, init) => { writes.push(JSON.parse(init.body)); return { ok: true }; };
   try {
     await publishAnnouncement('token', '題', '本文', 'feature_week_unused', null, new Set(), 'development', 'iphone_send');
     await publishAnnouncement('token', '題', '本文', 'iphone_week_unused', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'postponed', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'not_presented', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'unanswered', null, new Set(), 'development');
+    await publishAnnouncement('token', '題', '本文', 'disabled', null, new Set(), 'development');
     assert.equal(JSON.parse(writes[0].writes[0].update.fields.payload.stringValue).segment, 'feature_week_unused:iphone_send');
     assert.equal(JSON.parse(writes[1].writes[0].update.fields.payload.stringValue).segment, 'iphone_week_unused');
+    assert.equal(JSON.parse(writes[2].writes[0].update.fields.payload.stringValue).segment, 'postponed');
+    assert.equal(JSON.parse(writes[3].writes[0].update.fields.payload.stringValue).segment, 'not_presented');
+    assert.equal(JSON.parse(writes[4].writes[0].update.fields.payload.stringValue).segment, 'unanswered');
+    assert.equal(JSON.parse(writes[5].writes[0].update.fields.payload.stringValue).segment, 'disabled');
     await assert.rejects(publishAnnouncement('token', '題', '本文', 'feature_week_unused', null, new Set(), 'development', 'unknown'), /対象の機能/);
-    assert.equal(writes.length, 2);
+    assert.equal(writes.length, 6);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -741,4 +761,212 @@ test('GA4最新記録の日付を明示し、取得できない人数・セッ�
   html=generateHtml(rows,0,10000,0,0,[],[],'2026/10/28',{today:0,week:0,unknown:0},false,'production',stats);
   assert.match(html,/記録日: 2026-10-26/);
   assert.doesNotMatch(html,/本日アクティブ|GA4で観測した利用者（本日）/);
+});
+
+test('Vercelリソース確認の無料枠・警告・記録と停止応答を確認する', async () => {
+  const originalFetch = globalThis.fetch;
+  const publicRequests = [];
+  globalThis.fetch = async (url, options) => {
+    if (!String(url).startsWith('https://ore-no-fusen.vercel.app/')) return originalFetch(url, options);
+    publicRequests.push(String(url));
+    return String(url).endsWith('/viewer')
+      ? new Response('', { status: 402, headers: { 'x-vercel-error': 'DEPLOYMENT_DISABLED' } })
+      : new Response('', { status: 200 });
+  };
+  const html = generateHtml([], 0, 0, 0, 0, [], [], '2026/11/26', { today: 0, week: 0, unknown: 0 }, false);
+  const { server, url } = await serveDashboard(html, 'test-token', false, new Set(), 'production', null, 0);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: process.env.MEMBER_DASHBOARD_BROWSER || undefined });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 1200 } });
+    if (!process.env.MEMBER_DASHBOARD_CAPTURE) {
+      await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
+    }
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
+    await page.goto(url);
+    const tab = page.getByRole('button', { name: 'リソース確認', exact: true });
+    await tab.click();
+    const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
+    const storage = page.getByRole('row').filter({ hasText: 'Deployment Storage' });
+    const build = page.getByRole('row').filter({ hasText: 'Build CPU Minutes' });
+    const rate = row => row.getByRole('cell').nth(2);
+    const change = row => row.getByRole('cell').nth(3);
+    assert.equal(await change(cpu).textContent(), '比較なし');
+    assert.match(await rate(cpu).textContent(), /上限超過/);
+    assert.equal(await rate(storage).textContent(), '93.2% 注意');
+    assert.equal(await rate(storage).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
+    assert.equal(await rate(build).textContent(), '—');
+    assert.equal(publicRequests.length, 0);
+    assert.equal((await originalFetch(new URL('/vercel-availability', url))).status, 403);
+    if (process.env.MEMBER_DASHBOARD_CAPTURE) {
+      await page.evaluate(() => {
+        const form = document.getElementById('vercelUsageForm');
+        for (const input of form.querySelectorAll('input')) input.value = '0';
+        form.elements.namedItem('activeCpu').value = '180';
+        form.elements.namedItem('deploymentStorage').value = '8';
+        form.elements.namedItem('functionsStorage').value = '3';
+        form.requestSubmit();
+        for (const input of form.querySelectorAll('input')) input.value = '0';
+        form.elements.namedItem('activeCpu').value = '255';
+        form.elements.namedItem('deploymentStorage').value = '8.5';
+        form.elements.namedItem('functionsStorage').value = '3';
+        form.requestSubmit();
+      });
+      await page.screenshot({ path: process.env.MEMBER_DASHBOARD_CAPTURE, fullPage: true });
+      await page.evaluate(() => localStorage.removeItem('member-dashboard.vercel-usage'));
+      await page.reload();
+      await tab.click();
+    }
+    const input = page.getByRole('spinbutton', { name: 'Fluid Active CPU（分）' });
+    const save = page.getByRole('button', { name: '入力した使用量を記録' });
+    await input.fill('180');
+    await save.click();
+    assert.equal(await rate(cpu).textContent(), '75%');
+    assert.equal(await rate(cpu).evaluate(el => el.style.color), '');
+    await input.fill('181');
+    await save.click();
+    await page.reload();
+    await tab.click();
+    assert.match(await rate(cpu).textContent(), /75.42% 注意/);
+    assert.match(await change(cpu).textContent(), /^\+0.56%.*3時間0分/);
+    assert.notEqual(await change(cpu).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
+    await input.fill('226.25');
+    await save.click();
+    assert.match(await change(cpu).textContent(), /^\+25% 急増/);
+    assert.equal(await change(cpu).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
+    const zero = page.getByRole('spinbutton', { name: 'ISR Writes（回）' });
+    await zero.fill('10');
+    await save.click();
+    assert.match(await change(page.getByRole('row').filter({ hasText: 'ISR Writes' })).textContent(), /^0から増加/);
+    assert.match(await change(cpu).textContent(), /^\+25% 急増/);
+    await page.getByRole('button', { name: '稼働を確認' }).click();
+    await page.getByText(/トップページ.*応答あり.*iPhoneビューア.*Vercelで停止中/).waitFor();
+    assert.equal(publicRequests.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('リリース構成タブにWindows・PWA・API・Workerと配信履歴を表示する', async () => {
+  const html = generateHtml([], 0, 0, 0, 0, [], [], '2026/11/26', { today: 0, week: 0, unknown: 0 }, false);
+  const { server, url } = await serveDashboard(html, 'test-token', false, new Set(), 'production', null, 0);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: process.env.MEMBER_DASHBOARD_BROWSER || undefined });
+    const page = await browser.newPage({ viewport: { width: 1340, height: 1250 } });
+    if (!process.env.RELEASE_INVENTORY_CAPTURE) {
+      await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
+    }
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
+    await page.goto(url);
+    const panel = page.locator('[data-dashboard-group="releases"]');
+    assert.equal(await panel.isVisible(), false);
+    await page.getByRole('button', { name: 'リリース構成', exact: true }).click();
+    await panel.getByRole('heading', { name: 'リリース構成台帳' }).waitFor();
+    const contents = await panel.textContent();
+    assert.match(contents, /MSIX 6\.3\.0\.0/);
+    assert.match(contents, /6\.2\.2-pwa\.3/);
+    assert.match(contents, /会員API 1\.0\.0/);
+    assert.match(contents, /毎分トリガー停止/);
+    assert.match(contents, /全件読みを解消/);
+    await panel.getByText('Vercel APIの内訳（14ルート）', { exact: true }).click();
+    await panel.getByText('/api/siri-send', { exact: true }).waitFor();
+    if (process.env.RELEASE_INVENTORY_CAPTURE) {
+      await page.screenshot({ path: process.env.RELEASE_INVENTORY_CAPTURE, fullPage: true });
+    }
+    await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
+    assert.equal(await panel.isVisible(), false);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('お便りの対象人数は利用報告から数え、受信人数と区別する', () => {
+  const createdAt = '2026-11-26T22:34:21.484Z';
+  const now = new Date('2026-11-27T07:36:00Z');
+  const enrolled = { registeredAt: '2026-11-01T00:00:00Z', usageConsent: true, usageWeek: '2026-W48' };
+  const members = [
+    { ...enrolled, generalNumber: 10001, usageFeatures: ['note_created'] },
+    { ...enrolled, generalNumber: 10002, usageFeatures: [] },
+    { ...enrolled, generalNumber: 10003, usageConsent: false, usageFeatures: ['note_created'] },
+    { ...enrolled, generalNumber: 10004, usageWeek: '2026-W47', usageFeatures: ['note_created'] },
+    { ...enrolled, generalNumber: 10005, registeredAt: '2026-11-27T00:00:00Z', usageFeatures: ['note_created'] },
+  ];
+  assert.equal(estimateAudience(members, { createdAt, segment: 'feature_active' }, now).count, 1);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'all' }, now).count, 4);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'member:10002' }, now).count, 1);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'feature_inactive' }, now), null);
+  assert.equal(estimateAudience(members, { createdAt, segment: 'feature_active' }, new Date('2026-12-01T00:00:00Z')), null);
+});
+
+test('お便りの対象人数と会員メモを画面で確認する', async () => {
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const members = [{ generalNumber: 10001, registeredAt: createdAt, usageConsent: true, usageWeek: isoWeek(now), usageFeatures: ['note_created'] }];
+  const html = generateHtml([], 1, 10001, 0, 0, [], [], '2026/11/27', { today: 0, week: 0, unknown: 1 }, true, 'development', featureUsageStats(members));
+  const notesDir = mkdtempSync(join(tmpdir(), 'member-notes-'));
+  const notesFile = join(notesDir, 'notes.json');
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    const address = String(url);
+    if (address.endsWith(':runAggregationQuery')) {
+      calls.push('count');
+      return Response.json([{ result: { aggregateFields: { total: { integerValue: '1' } } } }]);
+    }
+    if (address.endsWith(':runQuery')) {
+      calls.push('detail');
+      return Response.json([{ document: { fields: { payload: { stringValue: JSON.stringify({ generalNumber: 10001, displayedAt: createdAt }) } } } }]);
+    }
+    return address.includes('/announcements?')
+    ? Response.json({ documents: [{ name: 'announcements/f0a00000-1111-4222-8333-123456789012', fields: { payload: { stringValue: JSON.stringify({
+      title: '今週のお知らせ（確認用）', body: '確認用のお便りです。', segment: 'feature_active', createdAt,
+      active: true, expiresAt: new Date(now.getTime() + 86400000).toISOString(),
+    }) } } }] })
+    : String(url).startsWith('https://firestore.googleapis.com') ? Response.json({ documents: [] }) : originalFetch(url, options);
+  };
+  const { server, url } = await serveDashboard(html, 'token', false, new Set([10001]), 'development', null, 0, members, notesFile);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, channel: process.env.MEMBER_DASHBOARD_BROWSER || undefined });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
+    await page.route('**/feature-usage', route => route.fulfill({ status: 503 }));
+    if (!process.env.MEMBER_NOTES_CAPTURE) await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
+    await page.goto(url);
+    await page.getByRole('button', { name: 'お便り', exact: true }).click();
+    await page.getByText(/利用報告で該当 1人.*実受信件数は未計測/).waitFor();
+    await page.getByText(/既読確認 1人/).waitFor();
+    assert.deepEqual(calls, ['count']);
+    await page.locator('#announcementHistory summary').click();
+    await page.getByRole('button', { name: '既読明細を表示' }).click();
+    await page.locator('#announcementHistory li').filter({ hasText: '#10001' }).waitFor();
+    assert.deepEqual(calls, ['count', 'detail']);
+    if (process.env.MEMBER_NOTES_CAPTURE) await page.locator('#announcementHistory').locator('..').screenshot({ path: join(process.env.MEMBER_NOTES_CAPTURE, 'audience.png') });
+    await page.getByRole('button', { name: '会員一覧', exact: true }).click();
+    const input = page.getByRole('textbox', { name: '#10001の会員メモ' });
+    await input.fill('自分の端末');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.getByText('保存済み', { exact: true }).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: '会員一覧', exact: true }).click();
+    await input.waitFor();
+    assert.equal(await input.inputValue(), '自分の端末');
+    if (process.env.MEMBER_NOTES_CAPTURE) await page.screenshot({ path: join(process.env.MEMBER_NOTES_CAPTURE, 'member-note.png') });
+    const denied = await page.request.get(new URL('/member-notes', url).href);
+    assert.equal(denied.status(), 403);
+    await input.fill('');
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await page.getByText('保存済み', { exact: true }).waitFor();
+    assert.deepEqual(JSON.parse(readFileSync(notesFile, 'utf8')), {});
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+    globalThis.fetch = originalFetch;
+    rmSync(notesFile, { force: true });
+    rmdirSync(notesDir);
+  }
 });
