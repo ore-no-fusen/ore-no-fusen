@@ -266,7 +266,7 @@ async function publishAnnouncement(token, title, body, audience = 'all', memberN
   if (typeof title !== 'string' || !title.trim() || title.length > 120 || typeof body !== 'string' || !body.trim() || body.length > 10000) {
     throw new Error('タイトル（120文字以内）と本文（10000文字以内）を入力してください');
   }
-  const segments = new Set(['all', 'veteran', 'newcomer', 'feature_active', 'feature_inactive', 'iphone_week_unused']);
+  const segments = new Set(['all', 'veteran', 'newcomer', 'feature_active', 'feature_inactive', 'iphone_week_unused', 'postponed', 'not_presented', 'unanswered', 'disabled']);
   const features = new Set(Object.keys(FEATURE_LABELS));
   let segment = audience;
   if (audience === 'member') {
@@ -967,11 +967,15 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
           <option value="all">全会員</option>
           <option value="veteran">古参会員（番号10000〜10049）</option>
           <option value="newcomer">新規会員（番号10100以降）</option>
-          <option value="feature_active">今週の機能利用あり</option>
-          <option value="feature_inactive">今週の計測対応済み記録に機能名なし（同意済み）</option>
+          <option value="feature_active">使った機能が分かる（今週の利用あり）</option>
+          <option value="feature_inactive">機能名の記録なし（実利用は不明）</option>
           <option value="feature_week_used">今週、指定した機能を使用</option>
-          <option value="feature_week_unused">今週、計測対応済みの記録で機能名なし（同意済み）</option>
+          <option value="feature_week_unused">今週、指定した機能の利用なし（同意済み）</option>
           <option value="iphone_week_unused">今週、iPhoneへ送信・iPhoneから受信をしていない（利用分析に同意済み）</option>
+          <option value="postponed">保留（今は決めない）</option>
+          <option value="not_presented">協力の案内前</option>
+          <option value="unanswered">案内済み・未回答</option>
+          <option value="disabled">利用情報の送信がオフ</option>
           <option value="member">会員番号を指定</option>
         </select>
         <select id="featureName" name="featureName" hidden class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3" aria-label="対象の機能">
@@ -1174,8 +1178,10 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
     });
     const audienceLabels = {
       all: '全会員', veteran: '古参会員（番号10000〜10049）', newcomer: '新規会員（番号10100以降）',
-      feature_active: '今週の機能利用あり', feature_inactive: '今週の機能利用なし（利用分析に同意済み）',
+      feature_active: '使った機能が分かる（今週の利用あり）', feature_inactive: '機能名の記録なし（実利用は不明）',
       iphone_week_unused: '今週、iPhone送受信なし（利用分析に同意済み）',
+      postponed: '保留（今は決めない）', not_presented: '協力の案内前',
+      unanswered: '案内済み・未回答', disabled: '利用情報の送信がオフ',
     };
     const featureLabels = ${JSON.stringify(FEATURE_LABELS)};
     function audienceText(segment) {
