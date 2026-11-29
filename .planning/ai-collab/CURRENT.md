@@ -2,6 +2,15 @@
 
 <!-- NEW_ENTRIES_BELOW -->
 
+### 6.3.1.2 Dev MSIXビルド・署名検証完了（実機導入・確認待ち）
+- `develop`（`24d2808e`：検証版お便り接続先分離＋全71機能ゼロ負荷利用状況計測を含む）を `.w/次回リリース準備`（`a8fa8e61`）へ統合。
+- `packaging/msix/test-msix.ps1 -DevPackageVersion "6.3.1.2" -NoInstall` により `ore-no-fusen.exe`（6.3.1）と `ore-no-fusen-dev.msix`（6.3.1.2、x64、署名 `OreNoFusenDev` `1A27B429BABE394493879228CB4153F79BB9EC03`）をビルド・梱包・署名検証（警告0・エラー0）。
+- 識別情報:
+  - `ore-no-fusen.exe` SHA256: `2371E5EC8205336F6F54C388BB4A3DB249EE2C8F0F648CAF436DFB942740B882`
+  - `ore-no-fusen-dev.msix` SHA256: `ADAFA1A5C73610BF61599352664A3CA0E345BF0FC737CD9EDE128A089AA01018`
+- 6.3.1.2 の実機導入・動作確認（全71機能表示・お便り検証先接続・通常操作影響確認）と Store 用未署名 MSIX（6.3.1.0）作成は本人確認後。
+
+
 ### 2026-11-29 全機能（71機能）のゼロ負荷利用状況計測をdevelopへ統合
 - 本人方針（案A・通常作業へ一切影響を与えないレベルで機能認知・活用促進を図る）に基づき、全71機能のうちPC側で計測可能な67イベントの計測フックを実装し、外部端末連携のみの4項目（F15 Siri / F19 PWA強調 / F38 通知常駐 / F64 PWA版表示）は接続状態表示（Googleアカウント / Push端末登録の自動判定、`countsForTitle: false`）へ整理。
 - 変更範囲: 基点 `bc49878f` → コミット `11c24111` を常設 `develop` へ fast-forward 統合。変更ファイル: Rust側（`member_identity.rs`, `lib.rs`, `tray.rs`, `hotkey_manager.rs`, `double_tap.rs`, `desktop_shortcut.rs`）、フロントエンド側（`localUsageFeatures.ts`, `usageFeatureCatalog.json`, `UsageFeatureProgress.tsx`, `LocalUsage.tsx`, `MemberSettings.tsx`, `StickyNote.tsx`, `RichTextEditor.tsx`, `QuickLauncher.tsx`, `useNoteFile.ts`, `useStickyNoteContextMenu.ts`, `useUpdateCheck.ts`, `app/page.tsx`, `components/ui/settings-page.tsx`, `StickyNote.test.tsx`, `useNoteFile.test.tsx`）。
