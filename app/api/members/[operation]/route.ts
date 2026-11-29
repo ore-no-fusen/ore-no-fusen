@@ -6,12 +6,12 @@ import { credentials, MemberService, publicMember } from '../lib/service';
 
 // Bump this version for each change to the deployed member API.
 // 1.1.0 adds the announcement interval and batched read receipts.
-const MEMBER_API_VERSION = '1.1.0';
-function announcementIntervalMinutes(environment: unknown) {
-  const fallback = environment === 'development' ? 5 : 1440;
+const MEMBER_API_VERSION = '1.1.1';
+function announcementIntervalMinutes() {
+  const fallback = 1440;
   const raw = process.env.MEMBER_ANNOUNCEMENT_INTERVAL_MINUTES ?? '';
   const value = /^\d+$/.test(raw) ? Number(raw) : fallback;
-  return value >= (environment === 'development' ? 5 : 180) && value <= 10080 ? value : fallback;
+  return value >= 180 && value <= 10080 ? value : fallback;
 }
 const responseHeaders = {
   'Cache-Control': 'no-store',
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
       default: throw new FeedbackRequestError('Not found', 404);
     }
     if (operation === 'heartbeat' || operation === 'announcements') {
-      return NextResponse.json({ ...(result as object), announcementIntervalMinutes: announcementIntervalMinutes(body.environment), announcementReadsEnabled: process.env.MEMBER_ANNOUNCEMENT_READS_ENABLED === 'true' }, { headers: responseHeaders });
+      return NextResponse.json({ ...(result as object), announcementIntervalMinutes: announcementIntervalMinutes(), announcementReadsEnabled: process.env.MEMBER_ANNOUNCEMENT_READS_ENABLED === 'true' }, { headers: responseHeaders });
     }
     return NextResponse.json(result, { headers: responseHeaders });
   } catch (error) {

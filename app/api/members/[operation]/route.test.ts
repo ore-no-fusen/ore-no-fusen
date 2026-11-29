@@ -31,8 +31,8 @@ describe('member API version', () => {
   it('publishes the running version without credentials or caching', async () => {
     const response = await GET(new Request('https://example.test/api/members/version'));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ version: '1.1.0' });
-    expect(response.headers.get('X-Member-API-Version')).toBe('1.1.0');
+    expect(await response.json()).toEqual({ version: '1.1.1' });
+    expect(response.headers.get('X-Member-API-Version')).toBe('1.1.1');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
@@ -42,14 +42,14 @@ describe('member API version', () => {
     const get = await GET(new Request(url));
     expect(get.status).toBe(405);
     expect(await get.json()).toEqual({ error: 'Method not allowed' });
-    expect(get.headers.get('X-Member-API-Version')).toBe('1.1.0');
+    expect(get.headers.get('X-Member-API-Version')).toBe('1.1.1');
     const post = await POST(new Request(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ environment: 'other' }),
     }));
     expect(post.status).toBe(400);
     expect(await post.json()).toEqual({ error: 'Wrong environment' });
-    expect(post.headers.get('X-Member-API-Version')).toBe('1.1.0');
+    expect(post.headers.get('X-Member-API-Version')).toBe('1.1.1');
   });
 });
 
@@ -69,7 +69,7 @@ describe('announcement interval configuration', () => {
       body: JSON.stringify({ memberId: '123e4567-e89b-42d3-a456-426614174000', secretToken: 'a'.repeat(43),
         environment: 'production', includeAnnouncements: false, announcementReads: [] }),
     }));
-    for (const [setting, expected] of [['', 1440], ['0', 1440], ['720', 720], ['2880', 2880], ['10081', 1440]] as const) {
+    for (const [setting, expected] of [['', 1440], ['5', 1440], ['0', 1440], ['720', 720], ['2880', 2880], ['10081', 1440]] as const) {
       vi.stubEnv('MEMBER_ANNOUNCEMENT_INTERVAL_MINUTES', setting);
       const response = await report();
       expect(response.status).toBe(200);

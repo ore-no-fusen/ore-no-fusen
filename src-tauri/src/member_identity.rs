@@ -566,8 +566,7 @@ pub async fn member_sync(app:tauri::AppHandle,state:State<'_,Mutex<AppState>>)->
 
 // --- ハートビート（開発者ホットライン + 会員生存確認） ---
 
-fn should_request_heartbeat(environment: &str, last_at: Option<&str>, last_date: Option<&str>, now: chrono::DateTime<Utc>) -> bool {
-    if environment == "development" { return true; }
+fn should_request_heartbeat(last_at: Option<&str>, last_date: Option<&str>, now: chrono::DateTime<Utc>) -> bool {
     if let Some(sent_at) = last_at.and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok()) {
         return now.signed_duration_since(sent_at.with_timezone(&Utc)) >= Duration::hours(24);
     }
@@ -576,14 +575,12 @@ fn should_request_heartbeat(environment: &str, last_at: Option<&str>, last_date:
     last_date != Some(today.as_str())
 }
 
-fn heartbeat_due(environment: &str, last_at: Option<&str>, last_date: Option<&str>, last_version: Option<&str>, now: chrono::DateTime<Utc>) -> bool {
-    last_version != Some(env!("CARGO_PKG_VERSION")) || should_request_heartbeat(environment, last_at, last_date, now)
+fn heartbeat_due(last_at: Option<&str>, last_date: Option<&str>, last_version: Option<&str>, now: chrono::DateTime<Utc>) -> bool {
+    last_version != Some(env!("CARGO_PKG_VERSION")) || should_request_heartbeat(last_at, last_date, now)
 }
 
-fn announcement_interval(environment: &str, configured: Option<u32>) -> u32 {
-    let minimum = if environment == "development" { 5 } else { 180 };
-    configured.filter(|value| (minimum..=10080).contains(value))
-        .unwrap_or(if environment == "development" { 5 } else { 1440 })
+fn announcement_interval(configured: Option<u32>) -> u32 {
+    configured.filter(|value| (180..=10080).contains(value)).unwrap_or(1440)
 }
 
 fn announcement_check_due(member: &MemberLocal, now: chrono::DateTime<Utc>) -> bool {
@@ -593,11 +590,11 @@ fn announcement_check_due(member: &MemberLocal, now: chrono::DateTime<Utc>) -> b
     } else {
         member.last_announcement_check_at.as_deref()
     };
-    should_request_announcements(environment(), last, member.last_announcement_error, member.announcement_interval_minutes, now)
+    should_request_announcements(last, member.last_announcement_error, member.announcement_interval_minutes, now)
 }
 
-fn should_request_announcements(environment: &str, last_attempt: Option<&str>, failed: bool, configured: Option<u32>, now: chrono::DateTime<Utc>) -> bool {
-    let minutes = if failed { if environment == "development" { 5 } else { 60 } } else { announcement_interval(environment, configured) };
+fn should_request_announcements(last_attempt: Option<&str>, failed: bool, configured: Option<u32>, now: chrono::DateTime<Utc>) -> bool {
+    let minutes = if failed { 60 } else { announcement_interval(configured) };
     last_attempt
         .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
         .map_or(true, |last| now.signed_duration_since(last.with_timezone(&Utc)) >= Duration::minutes(i64::from(minutes)))
@@ -691,7 +688,7 @@ pub fn member_mark_announcement_displayed(id: String, state: State<'_, Mutex<App
 pub struct AnnouncementStatus { last_checked_at: Option<String>, failed: bool, interval_minutes: u32 }
 fn announcement_status(member: &MemberLocal) -> AnnouncementStatus {
     AnnouncementStatus { last_checked_at: member.last_announcement_check_at.clone(), failed: member.last_announcement_error,
-        interval_minutes: announcement_interval(environment(), member.announcement_interval_minutes) }
+        interval_minutes: announcement_interval(member.announcement_interval_minutes) }
 }
 
 #[tauri::command]
@@ -720,9 +717,9 @@ pub async fn member_heartbeat(
         let now = Utc::now();
         let today = now.format("%Y-%m-%d").to_string();
 
-        let report_member = heartbeat_due(environment(), value.last_heartbeat_at.as_deref(), value.last_heartbeat_date.as_deref(), value.last_heartbeat_version.as_deref(), now);
+        let report_member = heartbeat_due(value.last_heartbeat_at.as_deref(), value.last_heartbeat_date.as_deref(), value.last_heartbeat_version.as_deref(), now);
         let check_announcements = announcement_check_due(value, now);
-        let interval = announcement_interval(environment(), value.announcement_interval_minutes);
+        let interval = announcement_interval(value.announcement_interval_minutes);
         let retry_blocked = value.last_announcement_error && !check_announcements;
         if value.announcement_checking || retry_blocked
             || (!report_member && !(check_announcements && (interval < 1440 || value.last_announcement_error))) {
@@ -784,7 +781,7 @@ pub async fn member_heartbeat(
                 if let Some(read) = value.announcement_reads.get_mut(id) { read.reported = true; }
             }
             if let Some(interval) = interval {
-                value.announcement_interval_minutes = Some(announcement_interval(environment(), Some(*interval)));
+                value.announcement_interval_minutes = Some(announcement_interval(Some(*interval)));
             }
             let checked_at = Utc::now().to_rfc3339();
             if check_announcements { value.last_announcement_check_at = Some(checked_at.clone()); }
@@ -940,39 +937,39 @@ mod segment_tests {
     }
 
     #[test]
-    fn production_waits_twenty_four_hours_while_development_rechecks() {
+    fn membership_waits_twenty_four_hours() {
         use chrono::TimeZone;
         let now=Utc.with_ymd_and_hms(2026,9,24,0,1,0).unwrap();
-        assert!(should_request_heartbeat("development",Some("2026-09-23T23:59:00Z"),Some("2026-09-23"),now));
-        assert!(!should_request_heartbeat("production",Some("2026-09-23T23:59:00Z"),Some("2026-09-23"),now));
-        assert!(!should_request_heartbeat("production",Some("2026-09-23T00:01:01Z"),Some("2026-09-23"),now));
-        assert!(should_request_heartbeat("production",Some("2026-09-23T00:01:00Z"),Some("2026-09-23"),now));
-        assert!(!should_request_heartbeat("production",None,Some("2026-09-24"),now));
-        assert!(should_request_heartbeat("production",None,Some("2026-09-23"),now));
-        assert!(should_request_heartbeat("production",None,None,now));
+        assert!(!should_request_heartbeat(Some("2026-09-23T23:59:00Z"),Some("2026-09-23"),now));
+        assert!(!should_request_heartbeat(Some("2026-09-23T00:01:01Z"),Some("2026-09-23"),now));
+        assert!(should_request_heartbeat(Some("2026-09-23T00:01:00Z"),Some("2026-09-23"),now));
+        assert!(!should_request_heartbeat(None,Some("2026-09-24"),now));
+        assert!(should_request_heartbeat(None,Some("2026-09-23"),now));
+        assert!(should_request_heartbeat(None,None,now));
     }
 
     #[test]
     fn letters_use_daily_default_and_remote_interval() {
         use chrono::TimeZone;
         let now = Utc.with_ymd_and_hms(2026, 10, 12, 13, 0, 0).unwrap();
-                assert!(!should_request_announcements("production", Some("2026-10-12T10:00:01Z"), false, Some(180), now));
-        assert!(!should_request_announcements("production", Some("2026-10-12T10:00:00Z"), false, None, now));
-        assert!(should_request_announcements("production", Some("2026-10-11T13:00:00Z"), false, None, now));
-        assert!(!should_request_announcements("production", Some("2026-10-11T13:00:00Z"), false, Some(2880), now));
-        assert!(should_request_announcements("production", Some("2026-10-12T10:00:00Z"), false, Some(180), now));
-        assert!(!should_request_heartbeat("production", Some("2026-10-12T10:00:00Z"), None, now));
-        assert!(should_request_announcements("production", None, false, None, now));
-        assert!(!should_request_announcements("production", Some("2026-10-12T14:00:00Z"), false, None, now));
+                assert!(!should_request_announcements(Some("2026-10-12T10:00:01Z"), false, Some(180), now));
+        assert!(!should_request_announcements(Some("2026-10-12T10:00:00Z"), false, None, now));
+        assert!(should_request_announcements(Some("2026-10-11T13:00:00Z"), false, None, now));
+        assert!(!should_request_announcements(Some("2026-10-11T13:00:00Z"), false, Some(2880), now));
+        assert!(should_request_announcements(Some("2026-10-12T10:00:00Z"), false, Some(180), now));
+        assert!(!should_request_heartbeat(Some("2026-10-12T10:00:00Z"), None, now));
+        assert!(should_request_announcements(None, false, None, now));
+        assert!(!should_request_announcements(Some("2026-10-12T14:00:00Z"), false, None, now));
     }
 
     #[test]
     fn failed_letter_checks_retry_after_sixty_minutes_and_never_overlap() {
         use chrono::TimeZone;
         let now = Utc.with_ymd_and_hms(2026, 10, 12, 13, 0, 0).unwrap();
-        assert!(!should_request_announcements("production", Some("2026-10-12T12:00:01Z"), true, None, now));
-        assert!(should_request_announcements("production", Some("2026-10-12T12:00:00Z"), true, None, now));
-        assert!(should_request_announcements("development", Some("2026-10-12T12:55:00Z"), false, None, now));
+        assert!(!should_request_announcements(Some("2026-10-12T12:00:01Z"), true, None, now));
+        assert!(should_request_announcements(Some("2026-10-12T12:00:00Z"), true, None, now));
+        assert!(!should_request_announcements(Some("2026-10-12T12:55:00Z"), false, None, now));
+        assert!(!should_request_announcements(Some("2026-10-12T12:55:00Z"), false, Some(5), now));
         assert!(!announcement_check_due(&MemberLocal { announcement_checking: true, ..Default::default() }, now));
     }
 
@@ -981,9 +978,9 @@ mod segment_tests {
         use chrono::TimeZone;
         let now=Utc.with_ymd_and_hms(2026,9,24,0,1,0).unwrap();
         let last_at=Some("2026-09-23T23:59:00Z");
-        assert!(heartbeat_due("production",last_at,Some("2026-09-23"),None,now));
-        assert!(heartbeat_due("production",last_at,Some("2026-09-23"),Some("5.4.0"),now));
-        assert!(!heartbeat_due("production",last_at,Some("2026-09-23"),Some(env!("CARGO_PKG_VERSION")),now));
+        assert!(heartbeat_due(last_at,Some("2026-09-23"),None,now));
+        assert!(heartbeat_due(last_at,Some("2026-09-23"),Some("5.4.0"),now));
+        assert!(!heartbeat_due(last_at,Some("2026-09-23"),Some(env!("CARGO_PKG_VERSION")),now));
     }
 
     #[test]
