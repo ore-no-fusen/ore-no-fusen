@@ -16,6 +16,7 @@ export default function LocalUsage({ en, registered }: {
   registered: boolean;
 }) {
   const [report, setReport] = useState<Report>();
+  const [expanded, setExpanded] = useState(false);
   const [connections, setConnections] = useState<ConnectionStates>({});
   const [month, setMonth] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,6 +51,7 @@ export default function LocalUsage({ en, registered }: {
         : (accountResult.ok && !accountResult.connected ? 'unavailable' : 'unknown');
       setConnections({ web: google, pwa: google, iphone, siri: iphone });
       setReport(next);
+      setExpanded(true);
       trackLocalUsageOnce('usage_analytics_view');
       setMonth(previous => {
         if (Object.hasOwn(next.months, previous) || (previous === 'legacy' && Object.keys(next.legacy).length)) return previous;
@@ -80,11 +82,20 @@ export default function LocalUsage({ en, registered }: {
     <p className="mt-2 text-sm">{en
       ? 'This PC records feature counts by calendar month in local time. Sharing is optional.'
       : 'このPCの時刻に合わせて、機能ごとの回数を月別に記録します。開発者への送信は任意です。'}</p>
-    <button disabled={busy} onClick={() => void load()} className="mt-3 rounded border px-3 py-2 text-sm">{en ? 'Show current counts' : '現在の回数を表示する'}</button>
-    {report && !counts && <p className="mt-3 text-sm">{en ? 'No usage recorded yet.' : '利用回数はまだ記録されていません。'}</p>}
-    {report && months.length > 0 && <MonthlyUsageChart en={en} counts={report.months} />}
-    {report && <UsageFeatureProgress en={en} months={report.months} legacy={legacy} selected={counts} connections={connections} />}
-    {counts && <div className="mt-4">
+    <div className="mt-3 flex flex-wrap gap-2">
+      <button disabled={busy} onClick={() => (expanded ? setExpanded(false) : void load())} className="rounded border px-3 py-2 text-sm">
+        {expanded ? (en ? 'Hide current counts' : '現在の回数をたたむ') : (en ? 'Show current counts' : '現在の回数を表示する')}
+      </button>
+      {expanded && (
+        <button disabled={busy} onClick={() => void load()} className="rounded border px-3 py-2 text-sm">
+          {en ? 'Refresh' : '最新の回数を再読み込み'}
+        </button>
+      )}
+    </div>
+    {expanded && report && !counts && <p className="mt-3 text-sm">{en ? 'No usage recorded yet.' : '利用回数はまだ記録されていません。'}</p>}
+    {expanded && report && months.length > 0 && <MonthlyUsageChart en={en} counts={report.months} />}
+    {expanded && report && <UsageFeatureProgress en={en} months={report.months} legacy={legacy} selected={counts} connections={connections} />}
+    {expanded && counts && <div className="mt-4">
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
         {en ? 'Period shown in table' : '明細に表示する月'}
         <select disabled={busy} className="rounded border bg-white p-1" value={month} onChange={event => { setMonth(event.target.value); setStatus(''); }}>

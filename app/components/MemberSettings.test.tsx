@@ -51,6 +51,9 @@ it('週次報告を停止していても、表示した回数を明示操作で�
   await screen.findByText('利用回数を送信しました。');
   expect(ipc.invoke).toHaveBeenLastCalledWith('member_share_local_usage', history);
   expect(screen.getByText('現在の設定：送信しない')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '現在の回数をたたむ' }));
+  expect(screen.queryByRole('heading', { name: '月ごとの利用推移' })).toBeNull();
+  expect(screen.getByRole('button', { name: '現在の回数を表示する' })).toBeTruthy();
 });
 it('初回と同じ設定として表示し、停止時にサーバー同期も行う',async()=>{
  render(<MemberSettings language="ja"/>);
