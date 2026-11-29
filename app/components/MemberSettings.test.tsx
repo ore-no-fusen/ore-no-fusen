@@ -24,6 +24,8 @@ it('週次報告を停止していても、表示した回数を明示操作で�
   expect(screen.getByRole('combobox', { name: '明細に表示する月' })).toHaveProperty('value', '2026-11');
   const chart = screen.getByRole('img', { name: '機能別の月間利用回数' });
   expect(chart.querySelectorAll('[data-feature=note_pin] circle')).toHaveLength(1);
+  expect(chart.querySelector('[data-feature-label=note_edited]')?.textContent).toBe('付箋の編集 (7)');
+  expect(screen.getByRole('list', { name: 'グラフに表示中の項目' }).textContent).toContain('付箋の編集');
   expect(screen.getByRole('heading', { name: '機能紹介と使いこなし実績' })).toBeTruthy();
   expect(screen.getByText('BASIC')).toBeTruthy();
   expect(screen.getByText('プールウィンドウ方式')).toBeTruthy();
