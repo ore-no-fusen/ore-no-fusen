@@ -2,6 +2,14 @@
 
 <!-- NEW_ENTRIES_BELOW -->
 
+### 2026-11-30 月別グラフに機能名ラベルを直接表示
+
+- 「グラフが見にくい」との指摘を受け、[MonthlyUsageChart.tsx](file:///d:/Users/uck/Documents/curry-project/ore-no-fusen/app/components/MonthlyUsageChart.tsx) を改修。各折れ線の右端に機能コード・機能名・利用回数を直接描画し、グラフ右側に凡例バッジを上部に追加。 `LocalUsage.tsx` の `report?.months?.[month]` 未定義ガードも同時修正（`next?.months ?? {}`）。
+- 変更範囲: 基点 `23c34cf9` → 作業コミット `7e2b79a1` を `develop` へ fast-forward 統合。変更ファイル: `app/components/MonthlyUsageChart.tsx`, `app/components/LocalUsage.tsx`, `app/components/MemberSettings.test.tsx`。
+- 選択と除外（表11〜13）: C4 会員設定UIに限定。`MemberSettings.test.tsx`（5件）と `tsc --noEmit`・`git diff --check` 合格。Rust・API・PWAは未変更につき除外。選択表は既存C4行でカバーされるため更新不要。
+- キャプチャ: `https://raw.githubusercontent.com/ore-no-fusen/ore-no-fusen/c8f34250a547a4b3b9e6ae8c16a7ddb25c7eb9e2/docs/images/result-1b01ff46e3041d88f43ad6a61cb8a1e95fd4cc691579efd7b2ae23a5a8519571.png`（自己確認済み・利用者確認待ち）
+- develop HEAD: `7e2b79a1`。次は ACTIVE 照合・コミット → `.w/次回リリース準備` へ develop 取り込み。
+
 ### 2026-11-29 利用回数表示に折りたたみ・再読み込み操作を追加
 - 6.3.1.2 実機確認で「一度『現在の回数を表示する』を開くとたためない」との指摘を受け、[LocalUsage.tsx](file:///d:/Users/uck/Documents/curry-project/ore-no-fusen/app/components/LocalUsage.tsx) に `expanded` 状態を追加。表示中は「現在の回数をたたむ」「最新の回数を再読み込み」ボタンを表示し、たたむとグラフ・71機能・明細テーブルを閉じられるよう修正。
 - 変更範囲: 基点 `105f398b` → 作業コミット `23c34cf9` を `develop` へ fast-forward 統合。変更ファイル: `app/components/LocalUsage.tsx`, `app/components/MemberSettings.test.tsx`。
