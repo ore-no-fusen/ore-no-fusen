@@ -2,6 +2,13 @@
 
 <!-- NEW_ENTRIES_BELOW -->
 
+### 2026-11-29 利用回数表示に折りたたみ・再読み込み操作を追加
+- 6.3.1.2 実機確認で「一度『現在の回数を表示する』を開くとたためない」との指摘を受け、[LocalUsage.tsx](file:///d:/Users/uck/Documents/curry-project/ore-no-fusen/app/components/LocalUsage.tsx) に `expanded` 状態を追加。表示中は「現在の回数をたたむ」「最新の回数を再読み込み」ボタンを表示し、たたむとグラフ・71機能・明細テーブルを閉じられるよう修正。
+- 変更範囲: 基点 `105f398b` → 作業コミット `23c34cf9` を `develop` へ fast-forward 統合。変更ファイル: `app/components/LocalUsage.tsx`, `app/components/MemberSettings.test.tsx`。
+- 選択と除外（表11〜13）: C4 会員設定UIに限定し、`MemberSettings.test.tsx`（5件・たたむ検証追加）と `usageAchievement.test.ts`（10件）、`tsc --noEmit`、`git diff --check` 合格。Rust・API・PWAは未変更につき除外。選択表 `docs/200_TEST_SELECTION_MATRIX.md` は既存C4行でカバーされるため更新不要。
+- 整理: `.w/利用状況の折りたたみ`（一時設定した `node_modules` ジャンクション解除後）と作業ブランチを削除。次は候補 `.w/次回リリース準備` へ取り込み、6.3.1.3 Dev MSIX としてビルド・導入確認へ進む。
+
+
 ### 6.3.1.2 Dev MSIXビルド・署名検証完了（実機導入・確認待ち）
 - `develop`（`24d2808e`：検証版お便り接続先分離＋全71機能ゼロ負荷利用状況計測を含む）を `.w/次回リリース準備`（`a8fa8e61`）へ統合。
 - `packaging/msix/test-msix.ps1 -DevPackageVersion "6.3.1.2" -NoInstall` により `ore-no-fusen.exe`（6.3.1）と `ore-no-fusen-dev.msix`（6.3.1.2、x64、署名 `OreNoFusenDev` `1A27B429BABE394493879228CB4153F79BB9EC03`）をビルド・梱包・署名検証（警告0・エラー0）。
