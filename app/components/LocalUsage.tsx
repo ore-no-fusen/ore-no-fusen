@@ -25,7 +25,7 @@ export default function LocalUsage({ en, registered }: {
   const months = Object.keys(report?.months ?? {}).sort();
   const legacy = report?.legacy ?? {};
   const hasLegacy = Object.keys(legacy).length > 0;
-  const counts = month === 'legacy' ? legacy : report?.months[month];
+  const counts = month === 'legacy' ? legacy : report?.months?.[month];
   const monthLabel = (key: string) => new Intl.DateTimeFormat(locale, {
     year: 'numeric', month: 'long', timeZone: 'UTC',
   }).format(new Date(key + '-01T00:00:00Z'));
@@ -53,9 +53,11 @@ export default function LocalUsage({ en, registered }: {
       setReport(next);
       setExpanded(true);
       trackLocalUsageOnce('usage_analytics_view');
+      const nextMonths = next?.months ?? {};
+      const nextLegacy = next?.legacy ?? {};
       setMonth(previous => {
-        if (Object.hasOwn(next.months, previous) || (previous === 'legacy' && Object.keys(next.legacy).length)) return previous;
-        return Object.keys(next.months).sort().at(-1) ?? (Object.keys(next.legacy).length ? 'legacy' : '');
+        if (Object.hasOwn(nextMonths, previous) || (previous === 'legacy' && Object.keys(nextLegacy).length)) return previous;
+        return Object.keys(nextMonths).sort().at(-1) ?? (Object.keys(nextLegacy).length ? 'legacy' : '');
       });
     } catch {
       setStatus(en ? 'Could not read the counts.' : '回数を読み込めませんでした。');
