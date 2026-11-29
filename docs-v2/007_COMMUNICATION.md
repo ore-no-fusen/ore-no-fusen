@@ -379,13 +379,17 @@ Discordは、開発者の作業場所としてだけ使います。ユーザー�
 
 ```mermaid
 sequenceDiagram
-    participant U as ユーザーPC
-    participant V as Vercel API
-    participant F as Google Firestore
-    participant W as Cloudflare Worker
-    participant D as Discord
-    participant A as 開発者PC
+    participant U as ユーザーPC<br/>送信・返信を見る
+    participant V as Vercel API<br/>受付・認証・処理
+    participant F as Google Firestore<br/>本文・既読・画像ID
+    participant B as Vercel Blob<br/>画像本体を30日保管
+    participant W as Cloudflare Worker<br/>定期取り込みの起点
+    participant D as Discord<br/>開発者への通知・返信先
+    participant A as 開発者PC<br/>Discordで返信
     U->>V: ① お便りを送信
+    opt 画像付きのお便り
+        V->>B: ①a 画像本体を保存
+    end
     V->>D: ② お便りを投稿
     V->>F: ②a 送信したお便りを保存
     Note over D,A: ③ 開発者が読み、返信を書く
@@ -394,6 +398,9 @@ sequenceDiagram
     W->>V: ⑥ 返信の取り込みを開始
     V->>D: ⑥a 新着返信を取得
     D-->>V: 返信データ
+    opt 画像付きの返信
+        V->>B: ⑥a-1 画像本体を保存
+    end
     V->>F: ⑥b 返信を保存
     Note over U,V: ⑦ 次の画面確認まで約0〜1分
     U->>V: ⑧ 会話の新着を確認
@@ -619,5 +626,6 @@ Firebase のサービスアカウント情報は Vercel の環境変数にだけ
 | 30 | 3.17 | 26-11-30 | 図7-1にお便りの往復時間と各周期の影響を追加。 |
 | 31 | 3.18 | 26-11-30 | Gateway方式の無料枠試算と再検討時の確認条件を追加。 |
 | 32 | 3.19 | 26-11-30 | 図7-1でVercel API、Google Firestore、Cloudflare Worker、Discord、開発者PCを分離。 |
+| 33 | 3.20 | 26-11-30 | 図7-1の各箱に役割を追記し、画像の保管先を表示。 |
 
 </div>
