@@ -187,8 +187,9 @@ describe('feedback conversation store', () => {
     expect(commitRequests).toHaveLength(1);
     expect(commitRequests[0].url).toContain('/projects/test-project/databases/(default)/documents:commit');
     const writes = commitRequests[0].body.writes as Array<{ update: { name: string }; currentDocument: { exists: boolean } }>;
-    expect(writes).toHaveLength(2);
-    expect(writes.map((write) => write.currentDocument.exists)).toEqual([false, false]);
+    expect(writes).toHaveLength(3);
+    expect(writes.map((write) => write.currentDocument.exists)).toEqual([false, false, true]);
+    expect(writes[2]).toMatchObject({ transform: { fieldTransforms: [{ fieldPath: 'history_updated_at', setToServerValue: 'REQUEST_TIME' }] } });
     expect(writes[0].update.name).toContain('/messages/discord_323456789012345678');
     expect(writes[1].update.name).toContain('/feedback_discord_mappings/323456789012345678');
   });
@@ -234,6 +235,36 @@ describe('feedback conversation store', () => {
     expect((await store.listLatestMessages('conversation-1', 5)).map(message => message.messageId))
       .toEqual(['message-3', 'message-4', 'message-5', 'message-6', 'message-7']);
     expect(mockFetch.mock.calls.filter(([url]) => String(url).includes(queryPath))).toHaveLength(1);
+  });
+
+  it('uses one authenticated document read when the history revision matches', async () => {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    vi.stubEnv('FIREBASE_PROJECT_ID', 'test-project');
+    vi.stubEnv('FIREBASE_CLIENT_EMAIL', 'test@example.test');
+    vi.stubEnv('FIREBASE_PRIVATE_KEY', privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
+    const revision = '2026-12-01T00:00:00.000000Z';
+    const readHistory = vi.fn(() => Response.json({ documents: [] }));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return Response.json({ access_token: 'test-access-token' });
+      }
+      if (url.endsWith('/conversation-1/messages')) return readHistory();
+      expect(url).toContain('/feedback_conversations/conversation-1');
+      return Response.json({ updateTime: revision, fields: {
+        conversation_id: { stringValue: 'conversation-1' },
+        secret_token_hash: { stringValue: hashSecretToken('secret') },
+        created_at: { stringValue: revision },
+        updated_at: { stringValue: revision },
+      } });
+    }));
+    const store = createFeedbackConversationStore();
+    expect(await store.pollMessages('conversation-1', 'wrong', revision)).toEqual({ messages: [] });
+    expect(await store.pollMessages('conversation-1', 'secret', revision))
+      .toEqual({ messages: [], revision, unchanged: true });
+    expect(readHistory).not.toHaveBeenCalled();
+    expect(await store.pollMessages('conversation-1', 'secret', 'older')).toEqual({ messages: [], revision });
+    expect(readHistory).toHaveBeenCalledTimes(1);
   });
 
   it('marks developer messages read only with the correct token', async () => {

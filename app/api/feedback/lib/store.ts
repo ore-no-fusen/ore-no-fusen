@@ -3,7 +3,10 @@ import { FeedbackRequestError, hashSecretToken, safeEqualHash } from './security
 import { feedbackEnvironment, feedbackFirestorePrefix } from './environment';
 import type { FeedbackConversation, FeedbackConversationMessage } from './types';
 
+type PollResult = { messages: FeedbackConversationMessage[]; revision?: string; unchanged?: boolean };
+
 export interface FeedbackConversationStore {
+  pollMessages(conversationId: string, secretToken: string, knownRevision?: string): Promise<PollResult>;
   createConversation(conversation: FeedbackConversation): Promise<void>;
   getConversation(conversationId: string): Promise<FeedbackConversation | null>;
   verifyConversationAccess(conversationId: string, secretToken: string): Promise<boolean>;
@@ -75,6 +78,10 @@ class MemoryFeedbackConversationStore implements FeedbackConversationStore {
     return [...this.messages.values()].some((message) => message.discordMessageId === discordMessageId);
   }
 
+  async pollMessages(conversationId: string, secretToken: string): Promise<PollResult> {
+    return { messages: await this.listMessages(conversationId, secretToken) };
+  }
+
   async listMessages(conversationId: string, secretToken: string): Promise<FeedbackConversationMessage[]> {
     if (!await this.verifyConversationAccess(conversationId, secretToken)) return [];
     return this.listConversationMessages(conversationId);
@@ -134,6 +141,7 @@ type FirestoreValue =
   | { nullValue: null };
 
 type FirestoreDocument = {
+  updateTime?: string;
   name?: string;
   fields?: Record<string, FirestoreValue>;
 };
@@ -266,6 +274,8 @@ export async function getFirestoreAccessToken(clientEmail: string, privateKey: s
 
 class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
   private readonly rootUrl: string;
+  private readonly databaseRoot: string;
+  private readonly documentsRoot: string;
 
   constructor(
     private readonly projectId: string,
@@ -273,7 +283,9 @@ class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
     private readonly privateKey: string,
     databaseId = '(default)',
   ) {
-    this.rootUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${databaseId}/documents${feedbackFirestorePrefix()}`;
+    this.databaseRoot = `projects/${projectId}/databases/${databaseId}`;
+    this.documentsRoot = `${this.databaseRoot}/documents${feedbackFirestorePrefix()}`;
+    this.rootUrl = `https://firestore.googleapis.com/v1/${this.documentsRoot}`;
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -352,22 +364,23 @@ class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
       return await this.appendDiscordDeveloperReply(message);
     }
 
-    await this.request(`/feedback_conversations/${message.conversationId}/messages/${message.messageId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        fields: toFirestoreFields({
-          message_id: message.messageId,
-          conversation_id: message.conversationId,
-          author_type: message.authorType,
-          body: message.body,
-          sent_image_ids: message.sentImageIds?.join(','),
-          created_at: message.createdAt,
-          discord_message_id: message.discordMessageId,
-          read_by_user: message.readByUser,
-          shadow_only: message.shadowOnly,
-        }),
-      }),
+    const conversationName = this.conversationName(message.conversationId);
+    const fields = toFirestoreFields({
+      message_id: message.messageId,
+      conversation_id: message.conversationId,
+      author_type: message.authorType,
+      body: message.body,
+      sent_image_ids: message.sentImageIds?.join(','),
+      created_at: message.createdAt,
+      discord_message_id: message.discordMessageId,
+      read_by_user: message.readByUser,
+      shadow_only: message.shadowOnly,
     });
+    const response = await this.commit([
+      { update: { name: `${conversationName}/messages/${message.messageId}`, fields } },
+      this.touchConversation(conversationName),
+    ]);
+    if (!response.ok) throw new Error(`Firestore message commit failed: ${response.status}`);
 
     if (message.discordMessageId) {
       await this.writeDiscordIndex(message.discordMessageId, message.conversationId, 'developer_message');
@@ -380,11 +393,9 @@ class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
     if (!/^\d{15,25}$/.test(discordMessageId)) throw new Error('Invalid Discord message ID');
     if (await this.hasDiscordMessage(discordMessageId)) return false;
 
-    const databaseId = process.env.FIREBASE_DATABASE_ID || '(default)';
-    const databaseRoot = `projects/${this.projectId}/databases/${databaseId}`;
-    const documentsRoot = `${databaseRoot}/documents${feedbackFirestorePrefix()}`;
-    const messageName = `${documentsRoot}/feedback_conversations/${message.conversationId}/messages/discord_${discordMessageId}`;
-    const mappingName = `${documentsRoot}/feedback_discord_mappings/${discordMessageId}`;
+    const conversationName = this.conversationName(message.conversationId);
+    const messageName = `${conversationName}/messages/discord_${discordMessageId}`;
+    const mappingName = `${this.documentsRoot}/feedback_discord_mappings/${discordMessageId}`;
     const fields = toFirestoreFields({
       message_id: `discord_${discordMessageId}`,
       conversation_id: message.conversationId,
@@ -396,22 +407,15 @@ class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
       read_by_user: message.readByUser,
       shadow_only: message.shadowOnly,
     });
-    const token = await getFirestoreAccessToken(this.clientEmail, this.privateKey);
-    const response = await fetchWithDeadline(
-      `https://firestore.googleapis.com/v1/${databaseRoot}/documents:commit`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ writes: [
+    const response = await this.commit([
           { update: { name: messageName, fields }, currentDocument: { exists: false } },
           { update: { name: mappingName, fields: toFirestoreFields({
             discord_id: discordMessageId,
             conversation_id: message.conversationId,
             kind: 'developer_message',
           }) }, currentDocument: { exists: false } },
-        ] }),
-      },
-    );
+          this.touchConversation(conversationName),
+    ]);
     if (response.ok) return true;
 
     // Firestore Commit is atomic. A failed exists=false precondition means a
@@ -424,6 +428,42 @@ class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
 
   async hasDiscordMessage(discordMessageId: string): Promise<boolean> {
     return (await this.readDiscordIndex(discordMessageId)) !== null;
+  }
+
+  private conversationName(conversationId: string): string {
+    return `${this.documentsRoot}/feedback_conversations/${conversationId}`;
+  }
+
+  private touchConversation(name: string) {
+    return {
+      transform: {
+        document: name,
+        fieldTransforms: [{ fieldPath: 'history_updated_at', setToServerValue: 'REQUEST_TIME' }],
+      },
+      currentDocument: { exists: true },
+    };
+  }
+
+  private async commit(writes: object[]): Promise<Response> {
+    const token = await getFirestoreAccessToken(this.clientEmail, this.privateKey);
+    return fetchWithDeadline(`https://firestore.googleapis.com/v1/${this.databaseRoot}/documents:commit`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ writes }),
+    });
+  }
+
+  async pollMessages(conversationId: string, secretToken: string, knownRevision?: string): Promise<PollResult> {
+    const document = await this.request<FirestoreDocument | null>(`/feedback_conversations/${conversationId}`);
+    const conversation = document && conversationFromDocument(document);
+    if (!conversation || !safeEqualHash(conversation.secretTokenHash, hashSecretToken(secretToken))) {
+      return { messages: [] };
+    }
+    // Read the revision before the history. A concurrent commit will cause
+    // another refresh, never a revision newer than the returned history.
+    const revision = document?.updateTime;
+    if (revision && revision === knownRevision) return { messages: [], revision, unchanged: true };
+    return { messages: await this.listConversationMessages(conversationId), revision };
   }
 
   async listMessages(conversationId: string, secretToken: string): Promise<FeedbackConversationMessage[]> {
@@ -471,25 +511,19 @@ class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
     const conversation = await this.getConversation(conversationId);
     if (!conversation || !safeEqualHash(conversation.secretTokenHash, hashSecretToken(secretToken))) return false;
     const ids = new Set(messageIds);
+    const conversationName = this.conversationName(conversationId);
     const messages = await this.listConversationMessages(conversationId);
-    for (const message of messages) {
-      if (!ids.has(message.messageId)) continue;
-      await this.request(`/feedback_conversations/${message.conversationId}/messages/${message.messageId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          fields: toFirestoreFields({
-            message_id: message.messageId,
-            conversation_id: message.conversationId,
-            author_type: message.authorType,
-            body: message.body,
-            reply_image_ids: message.replyImageIds?.join(','),
-            created_at: message.createdAt,
-            discord_message_id: message.discordMessageId,
-            read_by_user: true,
-            shadow_only: message.shadowOnly,
-          }),
-        }),
-      });
+    const writes = messages.filter(message => ids.has(message.messageId) && !message.readByUser).map(message => ({
+      update: {
+        name: `${conversationName}/messages/${message.messageId}`,
+        fields: toFirestoreFields({ read_by_user: true }),
+      },
+      updateMask: { fieldPaths: ['read_by_user'] },
+      currentDocument: { exists: true },
+    }));
+    if (writes.length > 0) {
+      const response = await this.commit([...writes, this.touchConversation(conversationName)]);
+      if (!response.ok) throw new Error(`Firestore read receipt commit failed: ${response.status}`);
     }
     return true;
   }

@@ -19,6 +19,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  let checkRevision = false;
   try {
     if (process.env.FEEDBACK_CONVERSATION_ENABLED === 'false') {
       return NextResponse.json({ messages: [] }, { headers: corsHeaders() });
@@ -32,9 +33,18 @@ export async function POST(req: Request) {
     }
 
     const store = createFeedbackConversationStore();
-    const messages = await store.listMessages(conversationId, secretToken);
+    checkRevision = body.checkRevision === true;
+    const revision = typeof body.knownRevision === 'string' && body.knownRevision.length <= 80
+      ? body.knownRevision : undefined;
+    const poll = checkRevision
+      ? await store.pollMessages(conversationId, secretToken, revision)
+      : { messages: await store.listMessages(conversationId, secretToken) };
+    if (poll.unchanged) {
+      return NextResponse.json({ unchanged: true }, { headers: corsHeaders() });
+    }
     return NextResponse.json({
-      messages: messages
+      revision: poll.revision,
+      messages: poll.messages
         .filter((message) => !message.shadowOnly)
         .map((message) => ({
           messageId: message.messageId,
@@ -56,6 +66,7 @@ export async function POST(req: Request) {
       });
     }
     console.error('Feedback conversation poll error:', error);
+    if (checkRevision) return NextResponse.json({ error: 'History unavailable' }, { status: 500, headers: corsHeaders() });
     return NextResponse.json({ messages: [] }, { headers: corsHeaders() });
   }
 }

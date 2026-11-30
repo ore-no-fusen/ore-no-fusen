@@ -275,14 +275,31 @@ export async function pollFeedbackConversationMessages(
   identity: FeedbackConversationIdentity,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FeedbackConversationMessage[]> {
+  return (await fetchFeedbackConversation(identity, fetchImpl))?.messages ?? [];
+}
+
+type FeedbackConversationPollResult = {
+  messages?: FeedbackConversationMessage[];
+  revision?: string;
+  unchanged?: boolean;
+};
+
+export function checkFeedbackConversationMessages(identity: FeedbackConversationIdentity, knownRevision?: string) {
+  return fetchFeedbackConversation(identity, fetch, { checkRevision: true, knownRevision });
+}
+
+async function fetchFeedbackConversation(
+  identity: FeedbackConversationIdentity,
+  fetchImpl: typeof fetch,
+  revisionCheck?: { checkRevision: true; knownRevision?: string },
+): Promise<FeedbackConversationPollResult | null> {
   const response = await fetchImpl(`${await resolveFeedbackApiBaseUrl()}/conversation/poll`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(identity),
+    body: JSON.stringify(revisionCheck ? { ...identity, ...revisionCheck } : identity),
   });
   if (!response.ok) throw new Error(`Server error: ${response.status}`);
-  const data = await response.json().catch(() => null) as { messages?: FeedbackConversationMessage[] } | null;
-  return data?.messages ?? [];
+  return await response.json().catch(() => null) as FeedbackConversationPollResult | null;
 }
 
 export async function ackFeedbackConversationMessages(

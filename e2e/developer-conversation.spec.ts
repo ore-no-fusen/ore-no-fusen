@@ -176,9 +176,22 @@ test('会話を開いている間の新着返信を入力欄の上で知らせ�
   await mockTauriAPI(page);
   let newReply = false;
   let acknowledge: (() => Promise<void>) | undefined;
-  await page.route('**/conversation/poll', route => route.fulfill({ json: { messages: newReply ? [
-    { messageId: 'reply-1', authorType: 'developer', body: 'Discordからの返信です', createdAt: '2026-09-28T00:01:00Z', readByUser: false },
-  ] : [] } }));
+  const previous = {
+    messageId: 'sent-1', authorType: 'user', body: '以前に送ったお便り', createdAt: '2026-09-28T00:00:00Z', readByUser: true,
+  };
+  let unchangedChecks = 0;
+  await page.route('**/conversation/poll', route => {
+    if (newReply) {
+      return route.fulfill({ json: { revision: 'after-reply', messages: [previous, {
+        messageId: 'reply-1', authorType: 'developer', body: 'Discordからの返信です', createdAt: '2026-09-27T23:59:00Z', readByUser: false,
+      }] } });
+    }
+    if (route.request().postDataJSON().knownRevision === 'before-reply') {
+      unchangedChecks++;
+      return route.fulfill({ json: { unchanged: true } });
+    }
+    return route.fulfill({ json: { revision: 'before-reply', messages: [previous] } });
+  });
   await page.route('**/conversation/ack', route => new Promise<void>(resolve => {
     acknowledge=async()=>{await route.fulfill({json:{success:true}});resolve();};
   }));
@@ -186,6 +199,10 @@ test('会話を開いている間の新着返信を入力欄の上で知らせ�
   await page.waitForFunction(() => (window as any).__MOCK_HAS_LISTENER__('fusen:open_settings'));
   await page.evaluate(() => (window as any).__MOCK_EMIT__('fusen:open_settings', { tab: 'conversation' }));
   await expect(page.locator('[data-conversation-history]')).toBeVisible();
+  await expect(page.getByText('以前に送ったお便り')).toBeVisible();
+  await page.clock.fastForward(60_000);
+  await expect.poll(() => unchangedChecks).toBe(1);
+  await expect(page.getByText('以前に送ったお便り')).toBeVisible();
   newReply = true;
   await page.clock.fastForward(60_000);
   await expect(page.getByText('開発者から新しい返信が届きました。')).toBeVisible();

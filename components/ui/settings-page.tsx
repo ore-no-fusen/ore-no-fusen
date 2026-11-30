@@ -73,6 +73,7 @@ import {
     getUnreadDeveloperReplyIds,
     hasUnreadDeveloperReply,
     pollFeedbackConversationMessages,
+    checkFeedbackConversationMessages,
     saveFeedbackConversationIdentity,
     setFeedbackConversationUnreadState,
     setFeedbackConversationBoardOpen,
@@ -2860,8 +2861,11 @@ function DeveloperConversationSection({ language }: { language: Language }) {
         return () => observer.disconnect()
     }, [announcements, loading, timeline])
 
-    const loadMessages = useCallback(async (quiet = false): Promise<boolean> => {
+    const historyRevision = useRef<string | undefined>(undefined)
+    const loadSequence = useRef(0)
+    const loadMessages = useCallback(async (quiet = false, checkForChangesOnly = false): Promise<boolean> => {
         if (document.visibilityState !== 'visible') return false
+        const sequence = ++loadSequence.current
         if (!quiet) {
             setLoading(true)
             setError(null)
@@ -2870,10 +2874,17 @@ function DeveloperConversationSection({ language }: { language: Language }) {
             } catch { /* ブラウザ版には会員のお便りがない。 */ }
         }
         try {
-            const nextMessages = await pollFeedbackConversationMessages(conversationIdentity)
+            const result = await checkFeedbackConversationMessages(
+                conversationIdentity, checkForChangesOnly ? historyRevision.current : undefined,
+            )
+            if (sequence !== loadSequence.current || result?.unchanged) return true
+            if (!result?.messages) return false
+            const nextMessages = result.messages
             setMessages(nextMessages)
 
             const unreadDeveloperMessageIds = getUnreadDeveloperReplyIds(nextMessages)
+            // Always recheck until an unread reply has been acknowledged.
+            historyRevision.current = unreadDeveloperMessageIds.length > 0 ? undefined : result.revision
 
             if (unreadDeveloperMessageIds.length > 0) {
                 scrollToLatestRef.current = true
@@ -2906,7 +2917,7 @@ function DeveloperConversationSection({ language }: { language: Language }) {
     }, [loadMessages])
 
     useEffect(() => {
-        const timer = window.setInterval(() => { void loadMessages(true) }, 60_000)
+        const timer = window.setInterval(() => { void loadMessages(true, true) }, 60_000)
         return () => window.clearInterval(timer)
     }, [loadMessages])
 
