@@ -193,6 +193,49 @@ describe('feedback conversation store', () => {
     expect(writes[1].update.name).toContain('/feedback_discord_mappings/323456789012345678');
   });
 
+  it('asks Firestore for only five recent messages and keeps oldest-first display order', async () => {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    vi.stubEnv('FIREBASE_PROJECT_ID', 'test-project');
+    vi.stubEnv('FIREBASE_CLIENT_EMAIL', 'test@example.test');
+    vi.stubEnv('FIREBASE_PRIVATE_KEY', privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    const queryPath = '/documents/feedback_environments/development/feedback_conversations/conversation-1:runQuery';
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === 'https://oauth2.googleapis.com/token') {
+        return Response.json({ access_token: 'test-access-token', expires_in: 3600 });
+      }
+      expect(url).toContain(queryPath);
+      expect(init?.method).toBe('POST');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        structuredQuery: {
+          from: [{ collectionId: 'messages' }],
+          orderBy: [
+            { field: { fieldPath: 'created_at' }, direction: 'DESCENDING' },
+            { field: { fieldPath: '__name__' }, direction: 'DESCENDING' },
+          ],
+          limit: 5,
+        },
+      });
+      return Response.json([7, 6, 5, 4, 3].map(day => ({
+        document: { fields: {
+          message_id: { stringValue: 'message-' + day },
+          conversation_id: { stringValue: 'conversation-1' },
+          author_type: { stringValue: 'developer' },
+          body: { stringValue: 'reply' },
+          created_at: { stringValue: '2026-11-0' + day + 'T00:00:00.000Z' },
+        } },
+      })));
+    });
+    vi.stubGlobal('fetch', mockFetch);
+    const store = createFeedbackConversationStore();
+    expect(await store.listLatestMessages('conversation-1', 0)).toEqual([]);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect((await store.listLatestMessages('conversation-1', 5)).map(message => message.messageId))
+      .toEqual(['message-3', 'message-4', 'message-5', 'message-6', 'message-7']);
+    expect(mockFetch.mock.calls.filter(([url]) => String(url).includes(queryPath))).toHaveLength(1);
+  });
+
   it('marks developer messages read only with the correct token', async () => {
     const store = createMemoryFeedbackConversationStore();
     await store.createConversation({

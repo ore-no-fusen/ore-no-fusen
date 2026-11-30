@@ -432,7 +432,29 @@ class FirestoreFeedbackConversationStore implements FeedbackConversationStore {
   }
 
   async listLatestMessages(conversationId: string, limit: number): Promise<FeedbackConversationMessage[]> {
-    return (await this.listConversationMessages(conversationId)).slice(-Math.max(0, limit));
+    if (!Number.isSafeInteger(limit) || limit <= 0) return [];
+    const rows = await this.request<FirestoreRunQueryRow[] | null>(
+      `/feedback_conversations/${conversationId}:runQuery`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'messages' }],
+            orderBy: [
+              { field: { fieldPath: 'created_at' }, direction: 'DESCENDING' },
+              { field: { fieldPath: '__name__' }, direction: 'DESCENDING' },
+            ],
+            limit,
+          },
+        }),
+      },
+    );
+    return (rows ?? [])
+      .flatMap(row => {
+        const message = row.document && messageFromDocument(row.document);
+        return message ? [message] : [];
+      })
+      .reverse();
   }
 
   async listUnreadDeveloperMessages(
