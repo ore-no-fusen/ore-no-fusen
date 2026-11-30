@@ -3,7 +3,8 @@
   "crons": [],
   "git": {
     "deploymentEnabled": {
-      "develop": false
+      "develop": false,
+      "codex/キャプチャ画像の共有": false
     }
   }
 }
