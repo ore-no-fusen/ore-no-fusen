@@ -229,7 +229,7 @@ function renderVercelUsage() {
     const recorded = new Date(saved?.recordedAt);
     const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
     const used = hasSavedValue ? saved.used : metric.used;
-    const ratio = metric.limit === null ? null : used / metric.limit;
+    const ratio = !hasSavedValue || metric.limit === null ? null : used / metric.limit;
     const warning = ratio !== null && ratio > 0.75;
     const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
     const previous = hasSavedValue ? saved.previous : null;
@@ -242,15 +242,26 @@ function renderVercelUsage() {
     name.textContent = metric.label;
     row.appendChild(name);
     for (const value of [
-      formatUsage(metric, used),
+      hasSavedValue ? formatUsage(metric, used) : '未取得',
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
       ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
       change.text,
-      hasSavedValue ? formatVercelDate(recorded) + (saved.source === 'vercel' ? ' 集計開始（公式Usage）' : ' 手入力') : initialUsageDate + ' 初期値確認',
+      hasSavedValue
+        ? saved.source === 'vercel'
+          ? (saved.periodStart ? formatVercelDate(new Date(saved.periodStart)) + '〜' : '')
+            + formatVercelDate(recorded) + ' 集計枠の開始（公式Usage）'
+          : formatVercelDate(recorded) + ' 手入力'
+        : '更新ボタンで公式値を取得',
     ]) {
       const cell = row.insertCell();
       cell.className = 'py-2 pr-4 whitespace-nowrap';
       cell.textContent = value;
+    }
+    if (saved?.source === 'vercel' && Number.isFinite(Date.parse(saved.fetchedAt))) {
+      const fetched = document.createElement('small');
+      fetched.className = 'block text-slate-400';
+      fetched.textContent = '取得 ' + formatVercelDate(new Date(saved.fetchedAt));
+      row.cells[5].appendChild(fetched);
     }
     if (warning) {
       row.cells[3].style.color = '#fca5a5';
@@ -292,27 +303,29 @@ try {
 } catch { /* Storage can be disabled for static previews. */ }
 
 window.recordVercelStorageRefresh = storage => {
-  let message = 'Vercelの保存容量を取得できませんでした。表には前回の記録を表示しています。';
+  let message = 'Vercel公式Usageを取得できませんでした。各行で前回の取得日時を確認してください。';
   try {
     const updated = { ...savedVercelUsage };
     let count = 0;
-    for (const id of ['deploymentStorage', 'functionsStorage']) {
+    for (const { id } of vercelMetrics) {
       const incoming = storage?.[id];
-      if (!validUsage(incoming?.used) || incoming.used === 0 || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
+      if (!validUsage(incoming?.used) || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
       const current = updated[id];
       if (current?.source === 'vercel' && Date.parse(current.recordedAt) > Date.parse(incoming.recordedAt)) continue;
-      const previous = current?.recordedAt === incoming.recordedAt ? current.previous
-        : current ?? { used: vercelMetrics.find(metric => metric.id === id).used };
+      const samePeriod = Boolean(current?.periodStart) === Boolean(incoming.periodStart);
+      const previous = current?.source === 'vercel' && samePeriod
+        ? current.recordedAt === incoming.recordedAt ? current.previous : current
+        : undefined;
       updated[id] = { ...incoming, source: 'vercel', previous };
       count++;
     }
     if (count > 0) {
       localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
-      message = 'Vercel公式の保存容量を' + count + '項目更新しました。ほかの項目は各行の記録日時をご覧ください。';
+      message = 'Vercel公式Usageを' + count + '/' + vercelMetrics.length + '項目更新しました。取得時刻は各行に表示します。';
     }
     sessionStorage.setItem(storageRefreshKey, message);
   } catch {
-    if (storageRefreshStatus) storageRefreshStatus.textContent = 'Vercelの保存容量をブラウザーに記録できませんでした。';
+    if (storageRefreshStatus) storageRefreshStatus.textContent = 'Vercel公式Usageをブラウザーに記録できませんでした。';
   }
 };
 vercelUsageForm?.addEventListener('submit', event => {

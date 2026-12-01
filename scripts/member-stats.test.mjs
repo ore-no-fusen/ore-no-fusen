@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { readStorageUsage } from './vercel-storage-usage.mjs';
+import { readVercelUsage } from './vercel-storage-usage.mjs';
 import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
 test('Vercel保存容量は同じ集計日のプロジェクトを合算し、最新日の0だけの集計を飛ばす', () => {
@@ -14,11 +14,17 @@ test('Vercel保存容量は同じ集計日のプロジェクトを合算し、�
   });
   const previous = '2026-11-30T08:00:00.000Z';
   const latest = '2026-12-01T08:00:00.000Z';
-  assert.deepEqual(readStorageUsage([row(6, previous), row(0, latest), row(0.2, previous)].join('\n')), {
-    deploymentStorage: { used: 6.2, recordedAt: previous, source: 'vercel' },
-  });
-  assert.deepEqual(readStorageUsage(row(0, latest)), {});
+  const fetchedAt = '2026-12-02T00:00:00.000Z';
+  const cpu = day => JSON.stringify({ ServiceName: 'Fluid Active CPU', ConsumedUnit: 'hour', ConsumedQuantity: 0.25, ChargePeriodStart: day });
+  const invocations = JSON.stringify({ ServiceName: 'Function Invocations', ConsumedUnit: 'Invocations', ConsumedQuantity: 0, ChargePeriodStart: latest });
+  const data = [row(6, previous), row(0, latest), row(0.2, previous), cpu(previous), cpu(latest), cpu('2026-10-01T08:00:00.000Z'), invocations];
+  const result = readVercelUsage(data.join('\n'), new Date(fetchedAt));
+  assert.deepEqual(result.deploymentStorage, { used: 6.2, recordedAt: previous, fetchedAt, source: 'vercel' });
+  assert.equal(result.activeCpu.used, 30);
+  assert.equal(result.invocations.used, 0);
+  assert.deepEqual(readVercelUsage(row(0, latest), new Date(fetchedAt)), {});
 });
+
 
 test('任意提供の累計は台数と回数を表示し、取得不能と未提供を区別する', () => {
   const html = localReports => generateHtml([], 0, 0, 0, 0, [], [], '', { today: 0, week: 0, unknown: 0 }, false, 'development', { ...featureUsageStats([]), localReports });
@@ -514,7 +520,8 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
   const initialHtml = generateHtml([], 0, 10000, 0, 0, [], [], '2026/10/00', { today: 0, week: 0, unknown: 0 }, true, 'development');
   const { server, url } = await serveDashboard(initialHtml, 'test-token', false, new Set(), 'development', mockRefresh, undefined, null, undefined, async () => {
     if (refreshCount > 1) throw new Error('Vercel unavailable');
-    return { deploymentStorage: { used: 6.196886569, recordedAt: '2026-11-30T08:00:00.000Z' } };
+    return { deploymentStorage: { used: 6.196886569, recordedAt: '2026-11-30T08:00:00.000Z' },
+      activeCpu: { used: 49, recordedAt: '2026-12-01T08:00:00.000Z', fetchedAt: '2026-12-02T00:00:00.000Z', periodStart: '2026-11-02T00:00:00.000Z' } };
   });
   const browser = await chromium.launch({ headless: true });
   try {
@@ -535,6 +542,9 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     const storage = page.getByRole('row').filter({ hasText: 'Deployment Storage' });
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
     assert.match(await storage.innerText(), /公式Usage/);
+    const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
+    assert.match(await cpu.innerText(), /49分.*20\.42%.*取得.*2026\/12\/02/s);
+    assert.doesNotMatch(await cpu.innerText(), /5時間10分|上限超過/);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
@@ -817,9 +827,9 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
     const rate = row => row.getByRole('cell').nth(2);
     const change = row => row.getByRole('cell').nth(3);
     assert.equal(await change(cpu).textContent(), '比較なし');
-    assert.match(await rate(cpu).textContent(), /上限超過/);
-    assert.equal(await rate(storage).textContent(), '93.2% 注意');
-    assert.equal(await rate(storage).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
+    assert.equal(await rate(cpu).textContent(), '—');
+    assert.match(await cpu.innerText(), /未取得/);
+    assert.equal(await rate(storage).textContent(), '—');
     assert.equal(await rate(build).textContent(), '—');
     assert.equal(publicRequests.length, 0);
     assert.equal((await originalFetch(new URL('/vercel-availability', url))).status, 403);
