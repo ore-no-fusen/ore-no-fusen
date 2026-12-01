@@ -34,10 +34,12 @@ export async function fetchVercelStorageUsage() {
     ? JSON.parse((await readFile(auth, 'utf8')).replace(/^\uFEFF/, '')).token : null);
   if (!token) throw new Error('Vercel login is unavailable');
   const now = new Date();
+  const dayMs = 86_400_000;
+  // Include the current billing interval even if its end is still ahead.
   const query = new URLSearchParams({
     slug: 'uch54s-projects',
-    from: new Date(now.getTime() - 7 * 86_400_000).toISOString(),
-    to: now.toISOString(),
+    from: new Date(now.getTime() - 7 * dayMs).toISOString(),
+    to: new Date(now.getTime() + dayMs).toISOString(),
   });
   const response = await fetch('https://api.vercel.com/v1/billing/charges?' + query, {
     headers: { Authorization: 'Bearer ' + token },
