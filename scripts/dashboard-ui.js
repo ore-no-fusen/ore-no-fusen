@@ -300,15 +300,17 @@ function renderVercelUsage() {
 if (vercelUsageRows) renderVercelUsage();
 const storageRefreshStatus = document.getElementById('vercelUsageFeedback');
 const storageRefreshKey = 'member-dashboard.vercel-storage-refresh';
+let usageRequested = false;
 try {
   const message = sessionStorage.getItem(storageRefreshKey);
   if (message && storageRefreshStatus) {
     storageRefreshStatus.textContent = message;
     sessionStorage.removeItem(storageRefreshKey);
+    usageRequested = true;
   }
 } catch { /* Storage can be disabled for static previews. */ }
 
-window.recordVercelStorageRefresh = (storage, cpu) => {
+window.recordVercelStorageRefresh = (storage, cpu, reload = true) => {
   let message = 'Vercel公式Usageを取得できませんでした。各行で前回の取得日時を確認してください。';
   try {
     const updated = { ...savedVercelUsage };
@@ -335,11 +337,32 @@ window.recordVercelStorageRefresh = (storage, cpu) => {
     } else if (!cpu) {
       message += ' CPUの公式画面を取得できませんでした。';
     }
-    sessionStorage.setItem(storageRefreshKey, message);
+    if (reload) {
+      sessionStorage.setItem(storageRefreshKey, message);
+    } else {
+      savedVercelUsage = updated;
+      renderVercelUsage();
+      storageRefreshStatus.textContent = message;
+    }
   } catch {
     if (storageRefreshStatus) storageRefreshStatus.textContent = 'Vercel公式Usageをブラウザーに記録できませんでした。';
   }
 };
+buttons.resources?.addEventListener('click', async () => {
+  if (usageRequested || !storageRefreshStatus?.dataset.csrf) return;
+  usageRequested = true;
+  storageRefreshStatus.textContent = 'Vercelの使用量を取得中…';
+  try {
+    const response = await fetchWithDeadline('/refresh-vercel-usage', {
+      method: 'POST', headers: { 'X-CSRF-Token': storageRefreshStatus.dataset.csrf },
+    });
+    if (!response.ok) throw new Error();
+    const { storage, cpu } = await response.json();
+    window.recordVercelStorageRefresh(storage, cpu, false);
+  } catch {
+    storageRefreshStatus.textContent = 'Vercelの使用量を取得できませんでした。「最新状態に更新」で再試行できます。';
+  }
+});
 document.getElementById('vercelCheck')?.addEventListener('click', async event => {
   const button = event.currentTarget;
   const status = document.getElementById('vercelCheckStatus');

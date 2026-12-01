@@ -1,6 +1,148 @@
 {
   "snapshots": [
     {
+      "id": "6.3.1-2026-12-02",
+      "recordedAt": "2026-12-02",
+      "windows": "6.3.1",
+      "components": [
+        {
+          "name": "Windowsアプリ",
+          "target": "Microsoft Store",
+          "version": "6.3.1 / MSIX 6.3.1.0",
+          "revision": "e1433656",
+          "notes": "Store申請34。PCのインストール済みパッケージで確認。",
+          "url": "https://apps.microsoft.com/detail/9N4MW0V2MVVG"
+        },
+        {
+          "name": "iPhoneビューア・Service Worker",
+          "target": "Vercel 本番",
+          "version": "6.2.2-pwa.3",
+          "revision": "332c2541 / dpl_FgmKnorTDBWPujs6bWAUJLjeS9dC",
+          "notes": "12/1 本番配信確認。ビューアとService Workerの共通版は配信ソースで照合。",
+          "url": "https://ore-no-fusen.vercel.app/viewer"
+        },
+        {
+          "name": "公開Web・Web共有",
+          "target": "Vercel 本番",
+          "version": "個別版なし",
+          "revision": "332c2541 / dpl_FgmKnorTDBWPujs6bWAUJLjeS9dC",
+          "notes": "12/1 本番配信確認。紹介LPとWeb共有。",
+          "url": "https://ore-no-fusen.vercel.app/"
+        },
+        {
+          "name": "Vercel API",
+          "target": "Vercel 本番",
+          "version": "会員API 1.1.1",
+          "revision": "332c2541 / dpl_FgmKnorTDBWPujs6bWAUJLjeS9dC",
+          "notes": "12/2 本番の版照会で確認。会員以外はデプロイIDで識別。",
+          "url": "https://ore-no-fusen.vercel.app/api/members/version"
+        },
+        {
+          "name": "Vercel検証環境",
+          "target": "Vercel develop固定Preview",
+          "version": "デプロイIDで管理",
+          "revision": "dpl_6cnPpCxGazcTxriXyQW2D1vPH9Cv",
+          "notes": "11/29の稼働記録。今回の固定Previewの再確認待ち。",
+          "url": "https://ore-no-fusen-git-develop-uch54s-projects.vercel.app/"
+        },
+        {
+          "name": "Discord返信取り込み",
+          "target": "Cloudflare 本番Worker",
+          "version": "Worker版 379ddf04",
+          "revision": "379ddf04",
+          "notes": "11/30に本番トリガーを15分ごとに変更。Workerコードの再配備なし。"
+        },
+        {
+          "name": "Discord返信取り込み",
+          "target": "Cloudflare 開発Worker",
+          "version": "Worker版 89fe7900",
+          "revision": "89fe7900",
+          "notes": "前回確認 2026-11-26。毎分トリガー停止。検証時に手動取り込み。"
+        },
+        {
+          "name": "READMEバッジ",
+          "target": "Cloudflare バッジWorker",
+          "version": "Worker版 ee73293b",
+          "revision": "ee73293b",
+          "notes": "前回確認 2026-11-26。READMEのreleaseバッジ。",
+          "url": "https://ore-no-fusen-badges.ore-no-fusen-g8.workers.dev/badges/release.svg"
+        },
+        {
+          "name": "設計書",
+          "target": "GitHub Pages",
+          "version": "コミットで管理",
+          "revision": "139a71cd / 7788820593",
+          "notes": "前回確認 2026-11-26。GitHub Pagesの成功済み配信。",
+          "url": "https://ore-no-fusen.github.io/ore-no-fusen/"
+        },
+        {
+          "name": "利用者ガイド",
+          "target": "GitHub Pages（別リポジトリ）",
+          "version": "コミットで管理",
+          "revision": "4b9c764d / 7557689956",
+          "notes": "前回確認 2026-11-26。ore-no-fusen-guideの独立配信。",
+          "url": "https://ore-no-fusen.github.io/ore-no-fusen-guide/user-guide/"
+        }
+      ],
+      "changes": [
+        {
+          "date": "2026-11-30",
+          "target": "Cloudflare 本番Worker",
+          "record": "Discord返信取り込みを15分間隔に変更。"
+        },
+        {
+          "date": "2026-12-01",
+          "target": "Vercel 本番",
+          "record": "332c2541を配信。Discord通知用の会話履歴を最新5件に限定。"
+        },
+        {
+          "date": "2026-12-02",
+          "target": "Windows",
+          "record": "PCのStoreパッケージ6.3.1.0を確認。"
+        }
+      ],
+      "apiRoutes": [
+        {
+          "group": "会員",
+          "paths": [
+            "/api/members/[operation]"
+          ],
+          "notes": "登録・状態・会員報告・お知らせ・利用情報・お便りとのひも付け・作者向け照会。版照会は /api/members/version。"
+        },
+        {
+          "group": "お便り",
+          "paths": [
+            "/api/feedback",
+            "/api/feedback/conversation/ack",
+            "/api/feedback/conversation/delete",
+            "/api/feedback/conversation/image",
+            "/api/feedback/conversation/messages",
+            "/api/feedback/conversation/poll",
+            "/api/feedback/conversation/reply-image",
+            "/api/feedback/conversation/session",
+            "/api/feedback/discord/ingest",
+            "/api/feedback/discord/cron"
+          ],
+          "notes": "sessionは旧Appwrite画像受付、discord/cronは旧Cronの停止済み入口。"
+        },
+        {
+          "group": "Google認証",
+          "paths": [
+            "/api/auth/token",
+            "/api/auth/refresh"
+          ],
+          "notes": "トークン交換と更新。"
+        },
+        {
+          "group": "Siri",
+          "paths": [
+            "/api/siri-send"
+          ],
+          "notes": "Siriから付箋を送信。"
+        }
+      ]
+    },
+    {
       "id": "6.3.0-2026-11-26-api-1.0.0",
       "recordedAt": "2026-11-26",
       "windows": "6.3.0",

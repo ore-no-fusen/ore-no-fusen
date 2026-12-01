@@ -520,6 +520,35 @@ test('公式画面のCPU表示を分に換算する', () => {
   assert.throws(() => readCpuScreenTotal('Loading'));
 });
 
+test('リソース確認を初めて開いたときだけ使用量を取得する', async () => {
+  let calls = 0;
+  const html = generateHtml([], 0, 0, 0, 0, [], [], '', { today: 0, week: 0, unknown: 0 }, false);
+  const { server, url } = await serveDashboard(html, 'test-token', false, new Set(), 'production', null, 0, null, undefined, async () => {
+    calls++;
+    return { deploymentStorage: { used: 6.2, recordedAt: '2026-11-30T08:00:00Z' } };
+  });
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
+    await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
+    await page.goto(url);
+    assert.equal(calls, 0);
+    const resources = page.getByRole('button', { name: 'リソース確認', exact: true });
+    const response = page.waitForResponse(result => result.url().endsWith('/refresh-vercel-usage'));
+    await resources.click();
+    assert.equal((await response).status(), 200);
+    await page.getByRole('row').filter({ hasText: 'Deployment Storage' }).getByText('6.2 GB', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '概要', exact: true }).click();
+    await resources.click();
+    assert.equal(calls, 1);
+    assert.match(await page.locator('#vercelUsageFeedback').textContent(), /CPUの公式画面を取得できません/);
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('最新状態に更新ボタンを押すとサーバー側で再集計され画面が最新化される', async () => {
   const originalFetch = globalThis.fetch;
   let refreshCount = 0;
@@ -891,8 +920,11 @@ test('リリース構成タブにWindows・PWA・API・Workerと配信履歴を�
     assert.match(contents, /会員API 1\.0\.0/);
     assert.match(contents, /毎分トリガー停止/);
     assert.match(contents, /全件読みを解消/);
-    await panel.getByText('Vercel APIの内訳（14ルート）', { exact: true }).click();
-    await panel.getByText('/api/siri-send', { exact: true }).waitFor();
+    const latest = panel.locator(':scope > details').first();
+    assert.match(await latest.textContent(), /最新の確認記録.*Windows 6\.3\.1/s);
+    assert.match(await latest.textContent(), /MSIX 6\.3\.1\.0.*会員API 1\.1\.1.*15分/s);
+    await latest.getByText('Vercel APIの内訳（14ルート）', { exact: true }).click();
+    await latest.getByText('/api/siri-send', { exact: true }).waitFor();
     if (process.env.RELEASE_INVENTORY_CAPTURE) {
       await page.screenshot({ path: process.env.RELEASE_INVENTORY_CAPTURE, fullPage: true });
     }

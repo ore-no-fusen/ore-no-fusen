@@ -9,7 +9,7 @@ export function renderReleaseInventory() {
     <h2 class="text-lg font-bold">リリース構成台帳</h2>
     <p class="text-sm text-slate-300">Windowsのリリースに対応する稼働版の確認記録です。Web・PWA・APIは同じVercelデプロイに含まれます。外部APIやWorkerの設定だけを変えた日も記録します。</p>
     ${snapshots.map((snapshot, index) => `<details class="rounded-xl border border-slate-700 p-4" ${index === 0 ? 'open' : ''}>
-      <summary class="cursor-pointer font-semibold">Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} 確認</span></summary>
+      <summary class="cursor-pointer font-semibold">${index === 0 ? '最新の確認記録 · ' : ''}Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} 確認</span></summary>
       <div class="overflow-x-auto mt-3">
         <table class="w-full text-left text-sm">
           <caption class="sr-only">確認した配信先と版</caption>

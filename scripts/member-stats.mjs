@@ -408,6 +408,17 @@ async function checkVercelAvailability() {
 }
 
 async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined, members = null, notesFile = path.join(rootDir, 'my', 'member-dashboard-notes-' + environment + '.json'), refreshStorage = openBrowser ? fetchVercelStorageUsage : async () => null, refreshCpu = openBrowser ? fetchVercelCpuScreen : async () => null) {
+  let usageRequest;
+  const refreshUsage = () => {
+    usageRequest ??= Promise.allSettled([
+      Promise.resolve().then(refreshStorage),
+      Promise.resolve().then(refreshCpu),
+    ]).then(([storage, cpu]) => ({
+      storage: storage.status === 'fulfilled' ? storage.value : null,
+      cpu: cpu.status === 'fulfilled' ? cpu.value : null,
+    })).finally(() => { usageRequest = undefined; });
+    return usageRequest;
+  };
   firestoreRoot(environment);
   const csrfToken = crypto.randomBytes(32).toString('hex');
   let currentToken = dbToken;
@@ -492,12 +503,17 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
       return;
     }
     const origin = `http://127.0.0.1:${server.address().port}`;
+    if (request.method === 'POST' && request.url === '/refresh-vercel-usage' && request.headers.origin === origin && request.headers['x-csrf-token'] === csrfToken) {
+      const usage = await refreshUsage();
+      response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      response.end(JSON.stringify(usage));
+      return;
+    }
     if (request.method === 'POST' && request.url === '/refresh-data' && request.headers.origin === origin && request.headers['x-csrf-token'] === csrfToken) {
       try {
-        const [refreshed, storage, cpu] = await Promise.all([
+        const [refreshed, usage] = await Promise.all([
           effectiveRefreshFn(),
-          refreshStorage().catch(() => null),
-          refreshCpu().catch(() => null),
+          refreshUsage(),
         ]);
         currentHtml = refreshed.html;
         if (refreshed.members) {
@@ -510,7 +526,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
           tokenAt = Date.now();
         }
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        response.end(JSON.stringify({ ok: true, nowJst: refreshed.nowJst, storage, cpu }));
+        response.end(JSON.stringify({ ok: true, nowJst: refreshed.nowJst, ...usage }));
       } catch (error) {
         console.error('Refresh error:', error);
         response.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -847,15 +863,15 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/ore-no-fusen/observability/vercel-functions" target="_blank" rel="noopener noreferrer">関数別の使用状況を開く</a>
         </div>
       </div>
-      <p class="text-sm text-slate-400 mb-2">「最新状態に更新」でCPUはVercel公式画面の直近30日を読み取ります。専用ChromeでVercelへの初回ログインが必要です。その他の項目は公式Usageの集計値を取得します。</p>
+      <p class="text-sm text-slate-400 mb-2">このタブを初めて開いたときにVercelの使用量を取得します。「最新状態に更新」で再取得できます。</p>
       <p class="text-sm text-slate-400 mb-2">「30日分不足」は、取得できた日だけの合計です。直近30日の使用率は計算できません。</p>
+      <p id="vercelUsageFeedback" data-csrf="__CSRF_TOKEN__" class="text-sm text-slate-400" role="status"></p>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
             <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">集計期間・取得日時（日本時間）</th></tr></thead>
             <tbody id="vercelUsageRows"></tbody>
           </table>
         </div>
-      <p id="vercelUsageFeedback" class="text-sm text-slate-400 mt-2" role="status"></p>
       <div class="border-t border-slate-700 pt-4">
         <h3 class="font-semibold">本番の応答</h3>
         <button id="vercelCheck" data-csrf="__CSRF_TOKEN__" class="rounded-lg border border-slate-600 px-4 py-2 mt-2 text-sm" type="button">稼働を確認</button>
