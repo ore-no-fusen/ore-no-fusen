@@ -259,6 +259,7 @@ function renderVercelUsage() {
       cell.className = 'py-2 pr-4 whitespace-nowrap';
       cell.textContent = value;
     }
+    row.cells[5].classList.remove('whitespace-nowrap');
     if (saved?.source === 'vercel' && Number.isFinite(Date.parse(saved.fetchedAt))) {
       const fetched = document.createElement('small');
       fetched.className = 'block text-slate-400';
