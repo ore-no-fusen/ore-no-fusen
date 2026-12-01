@@ -848,7 +848,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
       <form id="vercelUsageForm">
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
-            <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">確認日</th><th scope="col">公式Usageから転記</th></tr></thead>
+            <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">集計開始・記録日時（日本時間）</th><th scope="col">公式Usageから転記</th></tr></thead>
             <tbody id="vercelUsageRows"></tbody>
           </table>
         </div>

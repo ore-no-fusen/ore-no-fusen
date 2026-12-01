@@ -246,7 +246,7 @@ function renderVercelUsage() {
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
       ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
       change.text,
-      hasSavedValue ? formatVercelDate(recorded) + (saved.source === 'vercel' ? ' 公式Usage（集計日）' : ' 手入力') : initialUsageDate,
+      hasSavedValue ? formatVercelDate(recorded) + (saved.source === 'vercel' ? ' 集計開始（公式Usage）' : ' 手入力') : initialUsageDate + ' 初期値確認',
     ]) {
       const cell = row.insertCell();
       cell.className = 'py-2 pr-4 whitespace-nowrap';
@@ -308,7 +308,7 @@ window.recordVercelStorageRefresh = storage => {
     }
     if (count > 0) {
       localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
-      message = 'Vercel公式の保存容量を' + count + '項目更新しました。ほかの項目は各行の確認日をご覧ください。';
+      message = 'Vercel公式の保存容量を' + count + '項目更新しました。ほかの項目は各行の記録日時をご覧ください。';
     }
     sessionStorage.setItem(storageRefreshKey, message);
   } catch {
