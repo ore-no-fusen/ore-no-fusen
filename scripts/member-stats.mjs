@@ -837,14 +837,14 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
     <section class="glass p-6 rounded-2xl shadow-xl space-y-5" data-dashboard-group="resources" hidden>
       <h2 class="text-lg font-bold">Vercel リソース確認</h2>
       <div>
-        <p class="text-sm text-slate-400">Vercelチーム全体。無料枠はHobbyの基準です。無料枠の75%超は赤、100%超は上限超過です。前回記録から25%以上増えると「急増」と表示します。</p>
+        <p class="text-sm text-slate-400">Vercelチーム全体。Hobbyで運用できるかを、Vercelの直近30日分とHobbyの無料枠で確認します。無料枠の75%超は赤、100%超は上限超過です。前回記録から25%以上増えると「急増」と表示します。</p>
         <p class="text-sm text-slate-400 mt-1">6.3.0対応のVercel本番デプロイ開始は11月23日23:58（JST）。CPUの日別グラフでは11月23〜25日に増加が見られました。</p>
         <div class="flex flex-wrap gap-4 mt-3 text-sm">
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/~/usage" target="_blank" rel="noopener noreferrer">Vercel Usageを開く</a>
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/ore-no-fusen/observability/vercel-functions" target="_blank" rel="noopener noreferrer">関数別の使用状況を開く</a>
         </div>
       </div>
-      <p class="text-sm text-slate-400 mb-2">右上の「最新状態に更新」で全項目をVercel公式Usageから取得します。累計は直近30日以内に公式Usageが返した集計枠の合計、保存容量は直近の完了した集計枠の公式値です。公式集計には遅れがあり、取得時刻は各行に表示します。</p>
+      <p class="text-sm text-slate-400 mb-2">右上の「最新状態に更新」で全項目をVercel公式Usageから取得します。累計は対象30日分の公式Usageです。日別データが不足する場合は一部の合計を表示し、無料枠の判定は保留します。保存容量は直近の完了した集計枠の公式値です。</p>
       <form id="vercelUsageForm">
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">

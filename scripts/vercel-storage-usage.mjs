@@ -23,39 +23,76 @@ const usageServices = new Map([
 ]);
 const capacityMetrics = new Set(['deploymentStorage', 'functionsStorage', 'blobStorage']);
 
-export function readVercelUsage(jsonl, now = new Date()) {
+const DAY_MS = 86_400_000;
+const teamSlug = 'uch54s-projects';
+
+function hobbyUsagePeriod(now) {
+  // Vercel's usage buckets start at midnight in Los Angeles. Use that
+  // calendar to request 30 consecutive billing days, including today.
+  const midnight = date => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(date);
+    const field = type => Number(parts.find(part => part.type === type).value);
+    return Date.UTC(field('year'), field('month') - 1, field('day'));
+  };
+  const asPacificMidnight = day => {
+    const offset = new Intl.DateTimeFormat('en', {
+      timeZone: 'America/Los_Angeles', timeZoneName: 'shortOffset',
+    }).formatToParts(new Date(day + 8 * 3_600_000)).find(part => part.type === 'timeZoneName').value;
+    const hours = Number(offset.replace('GMT', ''));
+    return day - hours * 3_600_000;
+  };
+  const today = midnight(now);
+  const days = Array.from({ length: 30 }, (_, index) => asPacificMidnight(today - (29 - index) * DAY_MS));
+  return { from: days[0], to: asPacificMidnight(today + DAY_MS), completedDays: days.slice(0, -1) };
+}
+
+export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeriod(now)) {
   const fetchedAt = now.toISOString();
-  const cutoff = now.getTime() - 30 * 86_400_000;
+
   const daily = new Map();
+  const cpuDays = new Set();
   for (const line of jsonl.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const row = JSON.parse(line);
     const [id, unit, multiplier] = usageServices.get(row.ServiceName) ?? [];
     const start = Date.parse(row.ChargePeriodStart);
+    if (!Number.isFinite(start) || start < period.from || start >= period.to || start > now.getTime()) continue;
+    if (row.ServiceName === 'Fluid Active CPU' && Number.isFinite(row.ConsumedQuantity)) {
+      cpuDays.add(start);
+    }
     if (!id || row.ConsumedUnit !== unit || !Number.isFinite(row.ConsumedQuantity)
-      || row.ConsumedQuantity < 0 || !Number.isFinite(start) || start < cutoff || start > now.getTime()) continue;
+      || row.ConsumedQuantity < 0) continue;
     const end = Date.parse(row.ChargePeriodEnd);
-    if (capacityMetrics.has(id) && (Number.isFinite(end) ? end : start + 86_400_000) > now.getTime()) continue;
+    if (capacityMetrics.has(id) && (Number.isFinite(end) ? end : start + DAY_MS) > now.getTime()) continue;
     const key = id + ':' + start;
-    const bucket = daily.get(key) ?? { id, start, used: 0 };
+    const bucket = daily.get(key) ?? { id, start, end, used: 0 };
     bucket.used += row.ConsumedQuantity * multiplier;
     daily.set(key, bucket);
   }
 
+  const earliest = Math.min(...cpuDays);
   const usage = {};
-  for (const { id, start, used } of [...daily.values()].sort((a, b) => a.start - b.start)) {
+  for (const { id, start, end, used } of [...daily.values()].sort((a, b) => a.start - b.start)) {
     const recordedAt = new Date(start).toISOString();
     const capacity = capacityMetrics.has(id);
     // For deployment/function storage Vercel can emit a zero placeholder
     // for the newest interval before publishing the actual capacity.
     if (capacity && id !== 'blobStorage' && used === 0) continue;
-    const existing = usage[id];
+      const existing = usage[id];
     usage[id] = {
       used: capacity ? used : (existing?.used ?? 0) + used,
       recordedAt,
       fetchedAt,
       source: 'vercel',
-      ...(capacity ? {} : { periodStart: existing?.periodStart ?? recordedAt }),
+      ...(capacity ? {} : {
+        periodStart: new Date(period.from).toISOString(),
+        periodEnd: new Date(period.to).toISOString(),
+        coverageComplete: period.completedDays.every(day => cpuDays.has(day)),
+        ...(Number.isFinite(earliest) ? { dataStart: new Date(earliest).toISOString() } : {}),
+        ...(Number.isFinite(end) ? { latestBucketEnd: new Date(end).toISOString() } : {}),
+      }),
     };
   }
   return usage;
@@ -67,17 +104,16 @@ export async function fetchVercelStorageUsage() {
     ? JSON.parse((await readFile(auth, 'utf8')).replace(/^\uFEFF/, '')).token : null);
   if (!token) throw new Error('Vercel login is unavailable');
   const now = new Date();
-  const dayMs = 86_400_000;
-  // Include the current billing interval even if its end is still ahead.
+  const headers = { Authorization: 'Bearer ' + token };
+  const period = hobbyUsagePeriod(now);
   const query = new URLSearchParams({
-    slug: 'uch54s-projects',
-    from: new Date(now.getTime() - 31 * dayMs).toISOString(),
-    to: new Date(now.getTime() + dayMs).toISOString(),
+    slug: teamSlug,
+    from: new Date(period.from).toISOString(),
+    to: new Date(period.to).toISOString(),
   });
   const response = await fetch('https://api.vercel.com/v1/billing/charges?' + query, {
-    headers: { Authorization: 'Bearer ' + token },
-    signal: AbortSignal.timeout(15_000),
+    headers, signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error('Vercel billing usage returned HTTP ' + response.status);
-  return readVercelUsage(await response.text(), new Date());
+  return readVercelUsage(await response.text(), new Date(), period);
 }

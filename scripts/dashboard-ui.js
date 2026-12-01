@@ -229,10 +229,11 @@ function renderVercelUsage() {
     const recorded = new Date(saved?.recordedAt);
     const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
     const used = hasSavedValue ? saved.used : metric.used;
-    const ratio = !hasSavedValue || metric.limit === null ? null : used / metric.limit;
+    const partial = saved?.source === 'vercel' && Boolean(saved.periodStart) && saved.coverageComplete !== true;
+    const ratio = !hasSavedValue || metric.limit === null || partial ? null : used / metric.limit;
     const warning = ratio !== null && ratio > 0.75;
     const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
-    const previous = hasSavedValue ? saved.previous : null;
+    const previous = hasSavedValue && !partial && saved.previous?.coverageComplete !== false ? saved.previous : null;
     const change = getUsageChange(used, previous);
     const row = vercelUsageRows.insertRow();
     row.className = 'border-b border-slate-800';
@@ -242,14 +243,15 @@ function renderVercelUsage() {
     name.textContent = metric.label;
     row.appendChild(name);
     for (const value of [
-      hasSavedValue ? formatUsage(metric, used) : '未取得',
+      hasSavedValue ? formatUsage(metric, used) + (partial ? '（一部）' : '') : '未取得',
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
-      ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
+      partial && metric.limit !== null ? '判定保留' : ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
       change.text,
       hasSavedValue
         ? saved.source === 'vercel'
-          ? (saved.periodStart ? formatVercelDate(new Date(saved.periodStart)) + '〜' : '')
-            + formatVercelDate(recorded) + ' 集計枠の開始（公式Usage）'
+          ? (saved.periodEnd
+            ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
+            : formatVercelDate(recorded) + ' 集計枠の開始') + '（公式Usage）'
           : formatVercelDate(recorded) + ' 手入力'
         : '更新ボタンで公式値を取得',
     ]) {
@@ -260,7 +262,16 @@ function renderVercelUsage() {
     if (saved?.source === 'vercel' && Number.isFinite(Date.parse(saved.fetchedAt))) {
       const fetched = document.createElement('small');
       fetched.className = 'block text-slate-400';
-      fetched.textContent = '取得 ' + formatVercelDate(new Date(saved.fetchedAt));
+      const latestBucket = saved.latestBucketEnd && Number.isFinite(Date.parse(saved.latestBucketEnd))
+        ? '最新データの枠 ' + formatVercelDate(recorded) + '〜'
+          + formatVercelDate(new Date(saved.latestBucketEnd))
+          + (Date.parse(saved.latestBucketEnd) > Date.parse(saved.fetchedAt) ? '（集計中）' : '')
+        : '';
+      fetched.textContent = [
+        partial && (saved.dataStart ? '取得できたデータは ' + formatVercelDate(new Date(saved.dataStart)) + ' 以降' : '30日分のデータを確認できません'),
+        latestBucket,
+        '取得 ' + formatVercelDate(new Date(saved.fetchedAt)),
+      ].filter(Boolean).join(' ／ ');
       row.cells[5].appendChild(fetched);
     }
     if (warning) {
@@ -312,7 +323,7 @@ window.recordVercelStorageRefresh = storage => {
       if (!validUsage(incoming?.used) || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
       const current = updated[id];
       if (current?.source === 'vercel' && Date.parse(current.recordedAt) > Date.parse(incoming.recordedAt)) continue;
-      const samePeriod = Boolean(current?.periodStart) === Boolean(incoming.periodStart);
+      const samePeriod = Boolean(current?.periodEnd) === Boolean(incoming.periodEnd);
       const previous = current?.source === 'vercel' && samePeriod
         ? current.recordedAt === incoming.recordedAt ? current.previous : current
         : undefined;

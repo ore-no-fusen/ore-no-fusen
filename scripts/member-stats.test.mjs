@@ -21,7 +21,15 @@ test('Vercel保存容量は同じ集計日のプロジェクトを合算し、�
   const result = readVercelUsage(data.join('\n'), new Date(fetchedAt));
   assert.deepEqual(result.deploymentStorage, { used: 6.2, recordedAt: previous, fetchedAt, source: 'vercel' });
   assert.equal(result.activeCpu.used, 30);
+  assert.equal(result.activeCpu.coverageComplete, false);
+  assert.equal(result.activeCpu.dataStart, previous);
+  assert.equal(result.activeCpu.periodStart, "2026-11-02T08:00:00.000Z");
+  assert.equal(result.activeCpu.periodEnd, "2026-12-02T08:00:00.000Z");
   assert.equal(result.invocations.used, 0);
+  const completedDays = Array.from({ length: 29 }, (_, i) => new Date(Date.parse(result.activeCpu.periodStart) + i * 86400000).toISOString());
+  const complete = readVercelUsage(completedDays.map(cpu).join('\n'), new Date(fetchedAt));
+  assert.equal(complete.activeCpu.coverageComplete, true);
+  assert.equal(complete.activeCpu.used, 435);
   assert.deepEqual(readVercelUsage(row(0, latest), new Date(fetchedAt)), {});
 });
 
@@ -521,7 +529,7 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
   const { server, url } = await serveDashboard(initialHtml, 'test-token', false, new Set(), 'development', mockRefresh, undefined, null, undefined, async () => {
     if (refreshCount > 1) throw new Error('Vercel unavailable');
     return { deploymentStorage: { used: 6.196886569, recordedAt: '2026-11-30T08:00:00.000Z' },
-      activeCpu: { used: 49, recordedAt: '2026-12-01T08:00:00.000Z', fetchedAt: '2026-12-02T00:00:00.000Z', periodStart: '2026-11-02T00:00:00.000Z' } };
+      activeCpu: { used: 49, recordedAt: '2026-12-01T08:00:00.000Z', fetchedAt: '2026-12-02T00:00:00.000Z', periodStart: '2026-11-02T08:00:00.000Z', periodEnd: '2026-12-02T08:00:00.000Z', coverageComplete: false, dataStart: '2026-11-25T08:00:00.000Z', latestBucketEnd: '2026-12-02T08:00:00.000Z' } };
   });
   const browser = await chromium.launch({ headless: true });
   try {
@@ -543,7 +551,7 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
     assert.match(await storage.innerText(), /公式Usage/);
     const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
-    assert.match(await cpu.innerText(), /49分.*20\.42%.*取得.*2026\/12\/02/s);
+    assert.match(await cpu.innerText(), /49分.*一部.*判定保留.*取得.*2026\/12\/02/s);
     assert.doesNotMatch(await cpu.innerText(), /5時間10分|上限超過/);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
