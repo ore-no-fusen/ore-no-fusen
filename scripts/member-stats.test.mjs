@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { readVercelUsage } from './vercel-storage-usage.mjs';
+import { readCpuScreenTotal } from './vercel-cpu-screen.mjs';
 import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
 test('Vercel保存容量は同じ集計日のプロジェクトを合算し、最新日の0だけの集計を飛ばす', () => {
@@ -512,6 +513,13 @@ test('投稿画面で会員番号を選び、登録済みの1人だけを宛先�
   }
 });
 
+test('公式画面のCPU表示を分に換算する', () => {
+  assert.equal(readCpuScreenTotal('5h 15m'), 315);
+  assert.equal(readCpuScreenTotal('45s'), 0.75);
+  assert.equal(readCpuScreenTotal('0s'), 0);
+  assert.throws(() => readCpuScreenTotal('Loading'));
+});
+
 test('最新状態に更新ボタンを押すとサーバー側で再集計され画面が最新化される', async () => {
   const originalFetch = globalThis.fetch;
   let refreshCount = 0;
@@ -530,7 +538,11 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     if (refreshCount > 1) throw new Error('Vercel unavailable');
     return { deploymentStorage: { used: 6.196886569, recordedAt: '2026-11-30T08:00:00.000Z' },
       activeCpu: { used: 49, recordedAt: '2026-12-01T08:00:00.000Z', fetchedAt: '2026-12-02T00:00:00.000Z', periodStart: '2026-11-02T08:00:00.000Z', periodEnd: '2026-12-02T08:00:00.000Z', coverageComplete: false, dataStart: '2026-11-25T08:00:00.000Z', latestBucketEnd: '2026-12-02T08:00:00.000Z' } };
-  });
+  }, async () => refreshCount === 2 ? {
+    used: 320, source: 'vercel-cpu-live', coverageComplete: true,
+    periodStart: '2026-11-02T22:00:00Z', periodEnd: '2026-12-02T22:00:00Z',
+    recordedAt: '2026-12-02T22:01:00Z',
+  } : null);
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
@@ -564,8 +576,11 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
-    assert.match(await cpu.innerText(), /5時間15分.*131\.25% 上限超過/s);
-    assert.match(await page.locator('#vercelUsageFeedback').innerText(), /取得できませんでした/);
+    assert.match(await cpu.innerText(), /5時間20分.*133\.33% 上限超過.*取得/s);
+    await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
+    await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
+    assert.match(await cpu.innerText(), /5時間20分/);
+    assert.match(await page.locator('#vercelUsageFeedback').innerText(), /CPU欄は前回の記録/);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

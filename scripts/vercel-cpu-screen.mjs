@@ -1,0 +1,68 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const profile = process.env.VERCEL_CPU_BROWSER_PROFILE
+  || fileURLToPath(new URL('../my/vercel-cpu-browser/', import.meta.url));
+const usagePage = 'https://vercel.com/uch54s-projects/~/usage/vercel-functions-fluid-cpu-duration';
+const hourMs = 3_600_000;
+const windowMs = 30 * 24 * hourMs;
+
+async function openBrowser(headless) {
+  const { chromium } = await import('playwright');
+  return chromium.launchPersistentContext(profile, {
+    channel: 'chrome', headless, timeout: 8_000,
+  });
+}
+
+export function readCpuScreenTotal(value) {
+  const match = value.trim().match(/^(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+(?:\.\d+)?)s)?$/);
+  if (!match?.slice(1).some(Boolean)) throw new Error('Vercel CPUの合計を確認できません');
+  return Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0) + Number(match[3] ?? 0) / 60;
+}
+
+export async function fetchVercelCpuScreen(now = new Date()) {
+  const end = Math.floor(now.getTime() / hourMs) * hourMs;
+  const start = end - windowMs;
+  const link = new URL(usagePage);
+  link.search = new URLSearchParams({ from: String(start), range: 'last-30-days', view: 'Type' });
+  const browser = await openBrowser(true);
+  try {
+    const page = browser.pages()[0] ?? await browser.newPage();
+    page.setDefaultTimeout(6_000);
+    await page.goto(link.href, { waitUntil: 'domcontentloaded', timeout: 8_000 });
+    await page.getByRole('button', {
+      name: /^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} - [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2}$/,
+    }).waitFor();
+    const legend = page.getByText('function', { exact: true }).locator('..');
+    await legend.waitFor();
+    const actual = new URL(page.url());
+    if (actual.origin !== link.origin || actual.pathname !== link.pathname
+      || actual.searchParams.get('from') !== String(start)
+      || actual.searchParams.get('range') !== 'last-30-days'
+      || actual.searchParams.get('view') !== 'Type'
+      || actual.searchParams.has('projectId')
+      || !(await page.locator('body').innerText()).split('\n').some(line => line.trim() === 'All Projects')
+      || (actual.searchParams.has('to') && actual.searchParams.get('to') !== String(end))) {
+      throw new Error('Vercel公式画面の表示条件を確認できません');
+    }
+    const used = readCpuScreenTotal((await legend.innerText()).trim().replace(/^function\s+/, ''));
+    const fetchedAt = new Date().toISOString();
+    return {
+      used, fetchedAt, recordedAt: fetchedAt, coverageComplete: true, source: 'vercel-cpu-live',
+      periodStart: new Date(start).toISOString(), periodEnd: new Date(end).toISOString(),
+    };
+  } finally {
+    await browser.close();
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes('--login')) {
+    const browser = await openBrowser(false);
+    const page = browser.pages()[0] ?? await browser.newPage();
+    await page.goto(usagePage, { waitUntil: 'domcontentloaded' });
+    console.log('専用のChromeでVercelにログインし、Usage画面が表示されたらChromeを閉じてください。');
+  } else {
+    console.log(await fetchVercelCpuScreen());
+  }
+}

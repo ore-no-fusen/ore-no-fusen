@@ -6,6 +6,7 @@ import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
 import { renderReleaseInventory } from './release-inventory.mjs';
 import { fetchVercelStorageUsage } from './vercel-storage-usage.mjs';
+import { fetchVercelCpuScreen } from './vercel-cpu-screen.mjs';
 import { fileURLToPath } from 'node:url';
 import { buildUsageComparison, ANALYSIS_FEATURES } from './member-usage-analysis.mjs';
 
@@ -406,7 +407,7 @@ async function checkVercelAvailability() {
   }));
 }
 
-async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined, members = null, notesFile = path.join(rootDir, 'my', 'member-dashboard-notes-' + environment + '.json'), refreshStorage = openBrowser ? fetchVercelStorageUsage : async () => null) {
+async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined, members = null, notesFile = path.join(rootDir, 'my', 'member-dashboard-notes-' + environment + '.json'), refreshStorage = openBrowser ? fetchVercelStorageUsage : async () => null, refreshCpu = openBrowser ? fetchVercelCpuScreen : async () => null) {
   firestoreRoot(environment);
   const csrfToken = crypto.randomBytes(32).toString('hex');
   let currentToken = dbToken;
@@ -493,9 +494,10 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
     const origin = `http://127.0.0.1:${server.address().port}`;
     if (request.method === 'POST' && request.url === '/refresh-data' && request.headers.origin === origin && request.headers['x-csrf-token'] === csrfToken) {
       try {
-        const [refreshed, storage] = await Promise.all([
+        const [refreshed, storage, cpu] = await Promise.all([
           effectiveRefreshFn(),
           refreshStorage().catch(() => null),
+          refreshCpu().catch(() => null),
         ]);
         currentHtml = refreshed.html;
         if (refreshed.members) {
@@ -508,7 +510,7 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
           tokenAt = Date.now();
         }
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        response.end(JSON.stringify({ ok: true, nowJst: refreshed.nowJst, storage }));
+        response.end(JSON.stringify({ ok: true, nowJst: refreshed.nowJst, storage, cpu }));
       } catch (error) {
         console.error('Refresh error:', error);
         response.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -845,7 +847,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/ore-no-fusen/observability/vercel-functions" target="_blank" rel="noopener noreferrer">関数別の使用状況を開く</a>
         </div>
       </div>
-      <p class="text-sm text-slate-400 mb-2">右上の「最新状態に更新」で全項目をVercel公式Usageから取得します。累計は対象30日分の公式Usageです。日別データが不足する場合は一部の合計を表示し、無料枠の判定は保留します。保存容量は直近の完了した集計枠の公式値です。</p>
+      <p class="text-sm text-slate-400 mb-2">「最新状態に更新」でCPUはVercel公式画面の直近30日を読み取ります。専用ChromeでVercelへの初回ログインが必要です。その他の項目は公式Usageの集計値を取得します。</p>
       <form id="vercelUsageForm">
         <fieldset class="flex flex-wrap gap-3 mb-3 text-sm">
           <legend class="text-slate-400 mb-2">CPUを公式画面から転記するときは、直近30日の期間も入力してください（日本時間）</legend>
@@ -1177,7 +1179,7 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
             throw new Error(data.error || 'HTTP ' + response.status);
           }
           const result = await response.json();
-          window.recordVercelStorageRefresh(result.storage);
+          window.recordVercelStorageRefresh(result.storage, result.cpu);
           location.reload();
         } catch (error) {
           alert('最新データの取得に失敗しました。サーバーが停止している場合は「my/会員数推移.bat」を再実行してください。 (' + error.message + ')');

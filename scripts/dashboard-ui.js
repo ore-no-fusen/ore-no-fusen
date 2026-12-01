@@ -229,7 +229,7 @@ function renderVercelUsage() {
     const recorded = new Date(saved?.recordedAt);
     const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
     const used = hasSavedValue ? saved.used : metric.used;
-    const officialCpu = saved?.source === 'vercel-cpu-screen';
+    const officialCpu = saved?.source === 'vercel-cpu-screen' || saved?.source === 'vercel-cpu-live';
     const partial = (saved?.source === 'vercel' && Boolean(saved.periodStart) && saved.coverageComplete !== true)
       || (metric.id === 'activeCpu' && hasSavedValue && saved.coverageComplete !== true);
     const ratio = !hasSavedValue || metric.limit === null || partial ? null : used / metric.limit;
@@ -252,7 +252,7 @@ function renderVercelUsage() {
       hasSavedValue
         ? officialCpu
           ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
-            + '（公式画面・直近30日）／記録 ' + formatVercelDate(recorded)
+            + '（公式画面・直近30日）／' + (saved.source === 'vercel-cpu-live' ? '取得 ' : '転記 ') + formatVercelDate(recorded)
           : saved.source === 'vercel'
           ? (saved.periodEnd
             ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
@@ -319,28 +319,32 @@ try {
   }
 } catch { /* Storage can be disabled for static previews. */ }
 
-window.recordVercelStorageRefresh = storage => {
+window.recordVercelStorageRefresh = (storage, cpu) => {
   let message = 'Vercel公式Usageを取得できませんでした。各行で前回の取得日時を確認してください。';
   try {
     const updated = { ...savedVercelUsage };
     let count = 0;
     for (const { id } of vercelMetrics) {
-      const incoming = storage?.[id];
+      const incoming = id === 'activeCpu' && cpu ? cpu : storage?.[id];
       if (!validUsage(incoming?.used) || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
       const current = updated[id];
-      if (current?.source === 'vercel-cpu-screen'
-        && (incoming.coverageComplete !== true || Date.parse(incoming.periodEnd) <= Date.parse(current.periodEnd))) continue;
+      if (['vercel-cpu-screen', 'vercel-cpu-live'].includes(current?.source) && incoming.source !== 'vercel-cpu-live') continue;
       if (current?.source === 'vercel' && Date.parse(current.recordedAt) > Date.parse(incoming.recordedAt)) continue;
       const samePeriod = Boolean(current?.periodEnd) === Boolean(incoming.periodEnd);
       const previous = current?.source === 'vercel' && samePeriod
         ? current.recordedAt === incoming.recordedAt ? current.previous : current
         : undefined;
-      updated[id] = { ...incoming, source: 'vercel', previous };
+      updated[id] = { ...incoming, source: incoming.source === 'vercel-cpu-live' ? incoming.source : 'vercel', previous };
       count++;
     }
     if (count > 0) {
       localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
       message = 'Vercel公式Usageを' + count + '/' + vercelMetrics.length + '項目更新しました。取得時刻は各行に表示します。';
+    }
+    if (!cpu && ['vercel-cpu-screen', 'vercel-cpu-live'].includes(updated.activeCpu?.source)) {
+      message += ' CPUの公式画面からの取得に失敗しました。CPU欄は前回の記録です。';
+    } else if (!cpu) {
+      message += ' CPUの公式画面を取得できませんでした。';
     }
     sessionStorage.setItem(storageRefreshKey, message);
   } catch {
