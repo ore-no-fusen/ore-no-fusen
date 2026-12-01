@@ -246,7 +246,7 @@ function renderVercelUsage() {
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
       ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
       change.text,
-      hasSavedValue ? formatVercelDate(recorded) + ' 手入力' : initialUsageDate,
+      hasSavedValue ? formatVercelDate(recorded) + (saved.source === 'vercel' ? ' 公式Usage（集計日）' : ' 手入力') : initialUsageDate,
     ]) {
       const cell = row.insertCell();
       cell.className = 'py-2 pr-4 whitespace-nowrap';
@@ -281,6 +281,40 @@ function renderVercelUsage() {
   }
 }
 if (vercelUsageRows) renderVercelUsage();
+const storageRefreshStatus = document.getElementById('vercelUsageFeedback');
+const storageRefreshKey = 'member-dashboard.vercel-storage-refresh';
+try {
+  const message = sessionStorage.getItem(storageRefreshKey);
+  if (message && storageRefreshStatus) {
+    storageRefreshStatus.textContent = message;
+    sessionStorage.removeItem(storageRefreshKey);
+  }
+} catch { /* Storage can be disabled for static previews. */ }
+
+window.recordVercelStorageRefresh = storage => {
+  let message = 'Vercelの保存容量を取得できませんでした。表には前回の記録を表示しています。';
+  try {
+    const updated = { ...savedVercelUsage };
+    let count = 0;
+    for (const id of ['deploymentStorage', 'functionsStorage']) {
+      const incoming = storage?.[id];
+      if (!validUsage(incoming?.used) || incoming.used === 0 || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
+      const current = updated[id];
+      if (current?.source === 'vercel' && Date.parse(current.recordedAt) > Date.parse(incoming.recordedAt)) continue;
+      const previous = current?.recordedAt === incoming.recordedAt ? current.previous
+        : current ?? { used: vercelMetrics.find(metric => metric.id === id).used };
+      updated[id] = { ...incoming, source: 'vercel', previous };
+      count++;
+    }
+    if (count > 0) {
+      localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
+      message = 'Vercel公式の保存容量を' + count + '項目更新しました。ほかの項目は各行の確認日をご覧ください。';
+    }
+    sessionStorage.setItem(storageRefreshKey, message);
+  } catch {
+    if (storageRefreshStatus) storageRefreshStatus.textContent = 'Vercelの保存容量をブラウザーに記録できませんでした。';
+  }
+};
 vercelUsageForm?.addEventListener('submit', event => {
   event.preventDefault();
   const pending = Object.fromEntries(vercelMetrics.flatMap(metric => {

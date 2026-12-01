@@ -4,7 +4,21 @@ import { mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
+import { readStorageUsage } from './vercel-storage-usage.mjs';
 import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
+
+test('Vercel保存容量は同じ集計日のプロジェクトを合算し、最新日の0だけの集計を飛ばす', () => {
+  const row = (used, day) => JSON.stringify({
+    ServiceName: 'Deployment Storage', ConsumedUnit: 'gigabyte',
+    ConsumedQuantity: used, ChargePeriodStart: day,
+  });
+  const previous = '2026-11-30T08:00:00.000Z';
+  const latest = '2026-12-01T08:00:00.000Z';
+  assert.deepEqual(readStorageUsage([row(6, previous), row(0, latest), row(0.2, previous)].join('\n')), {
+    deploymentStorage: { used: 6.2, recordedAt: previous, source: 'vercel' },
+  });
+  assert.deepEqual(readStorageUsage(row(0, latest)), {});
+});
 
 test('任意提供の累計は台数と回数を表示し、取得不能と未提供を区別する', () => {
   const html = localReports => generateHtml([], 0, 0, 0, 0, [], [], '', { today: 0, week: 0, unknown: 0 }, false, 'development', { ...featureUsageStats([]), localReports });
@@ -498,7 +512,10 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
   };
 
   const initialHtml = generateHtml([], 0, 10000, 0, 0, [], [], '2026/10/00', { today: 0, week: 0, unknown: 0 }, true, 'development');
-  const { server, url } = await serveDashboard(initialHtml, 'test-token', false, new Set(), 'development', mockRefresh);
+  const { server, url } = await serveDashboard(initialHtml, 'test-token', false, new Set(), 'development', mockRefresh, undefined, null, undefined, async () => {
+    if (refreshCount > 1) throw new Error('Vercel unavailable');
+    return { deploymentStorage: { used: 6.196886569, recordedAt: '2026-11-30T08:00:00.000Z' } };
+  });
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
@@ -514,6 +531,14 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     ]);
     assert.equal(refreshCount, 1);
     assert.match(await page.locator('body').innerText(), /2026\/10\/01/);
+    await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
+    const storage = page.getByRole('row').filter({ hasText: 'Deployment Storage' });
+    assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
+    assert.match(await storage.innerText(), /公式Usage/);
+    await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
+    await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
+    assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
+    assert.match(await page.locator('#vercelUsageFeedback').innerText(), /取得できませんでした/);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
