@@ -193,7 +193,6 @@ const vercelMetrics = [
   { id: 'blobAdvanced', label: 'Blob Advanced Operations', used: 28, limit: 2000, unit: '回' },
   { id: 'buildCpu', label: 'Build CPU Minutes', used: 1242, limit: null, unit: '分' },
 ];
-const vercelUsageForm = document.getElementById('vercelUsageForm');
 const vercelUsageRows = document.getElementById('vercelUsageRows');
 const numberFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
 const validUsage = value => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
@@ -247,7 +246,7 @@ function renderVercelUsage() {
     for (const value of [
       hasSavedValue ? formatUsage(metric, used) + (partial ? '（一部）' : '') : '未取得',
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
-      partial && metric.limit !== null ? '判定保留' : ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
+      partial && metric.limit !== null ? '30日分不足' : ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
       change.text,
       hasSavedValue
         ? officialCpu
@@ -296,16 +295,6 @@ function renderVercelUsage() {
       row.cells[4].style.color = '#fca5a5';
       row.cells[4].style.fontWeight = '700';
     }
-    const input = document.createElement('input');
-    input.name = metric.id;
-    input.type = 'number';
-    input.min = '0';
-    input.max = String(Number.MAX_SAFE_INTEGER);
-    input.step = metric.unit === '回' ? '1' : 'any';
-    input.placeholder = metric.unit;
-    input.setAttribute('aria-label', metric.label + '（' + metric.unit + '）');
-    input.className = 'w-28 rounded bg-slate-900 border border-slate-600 p-2';
-    row.insertCell().appendChild(input);
   }
 }
 if (vercelUsageRows) renderVercelUsage();
@@ -351,49 +340,6 @@ window.recordVercelStorageRefresh = (storage, cpu) => {
     if (storageRefreshStatus) storageRefreshStatus.textContent = 'Vercel公式Usageをブラウザーに記録できませんでした。';
   }
 };
-vercelUsageForm?.addEventListener('submit', event => {
-  event.preventDefault();
-  const status = document.getElementById('vercelUsageFeedback');
-  const { elements } = vercelUsageForm;
-  const cpuStart = Date.parse(elements.namedItem('cpuPeriodStart').value + '+09:00');
-  const cpuEnd = Date.parse(elements.namedItem('cpuPeriodEnd').value + '+09:00');
-  const cpuHours = (cpuEnd - cpuStart) / 3600000;
-  if (validUsage(elements.namedItem('activeCpu').valueAsNumber)
-    && !(cpuHours >= 719 && cpuHours <= 721)) {
-    status.textContent = 'CPUには公式画面の直近30日の開始・終了を日本時間で入力してください。';
-    return;
-  }
-  const pending = Object.fromEntries(vercelMetrics.flatMap(metric => {
-    const used = vercelUsageForm.elements.namedItem(metric.id).valueAsNumber;
-    if (!validUsage(used)) return [];
-    const current = savedVercelUsage[metric.id];
-    if (metric.id === 'activeCpu') {
-      return [[metric.id, {
-        used, recordedAt: new Date().toISOString(), source: 'vercel-cpu-screen', coverageComplete: true,
-        periodStart: new Date(cpuStart).toISOString(), periodEnd: new Date(cpuEnd).toISOString(),
-        previous: current?.source === 'vercel-cpu-screen' && Date.parse(current.periodEnd) < cpuEnd
-          ? { used: current.used, recordedAt: current.recordedAt } : undefined,
-      }]];
-    }
-    const previous = validUsage(current?.used) && Number.isFinite(Date.parse(current.recordedAt))
-      ? { used: current.used, recordedAt: current.recordedAt }
-      : { used: metric.used };
-    return [[metric.id, { used, recordedAt: new Date().toISOString(), previous }]];
-  }));
-  if (!Object.keys(pending).length) {
-    status.textContent = '記録する使用量を入力してください。';
-    return;
-  }
-  const updated = { ...savedVercelUsage, ...pending };
-  try {
-    localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
-    savedVercelUsage = updated;
-    renderVercelUsage();
-    status.textContent = '確認した値を記録しました。';
-  } catch {
-    status.textContent = 'ブラウザーに記録できませんでした。';
-  }
-});
 document.getElementById('vercelCheck')?.addEventListener('click', async event => {
   const button = event.currentTarget;
   const status = document.getElementById('vercelCheckStatus');

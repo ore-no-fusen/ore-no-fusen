@@ -848,21 +848,14 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
         </div>
       </div>
       <p class="text-sm text-slate-400 mb-2">「最新状態に更新」でCPUはVercel公式画面の直近30日を読み取ります。専用ChromeでVercelへの初回ログインが必要です。その他の項目は公式Usageの集計値を取得します。</p>
-      <form id="vercelUsageForm">
-        <fieldset class="flex flex-wrap gap-3 mb-3 text-sm">
-          <legend class="text-slate-400 mb-2">CPUを公式画面から転記するときは、直近30日の期間も入力してください（日本時間）</legend>
-          <label>開始 <input class="bg-slate-900" type="datetime-local" name="cpuPeriodStart"></label>
-          <label>終了 <input class="bg-slate-900" type="datetime-local" name="cpuPeriodEnd"></label>
-        </fieldset>
+      <p class="text-sm text-slate-400 mb-2">「30日分不足」は、取得できた日だけの合計です。直近30日の使用率は計算できません。</p>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
-            <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">集計期間・取得日時（日本時間）</th><th scope="col">公式Usageから転記</th></tr></thead>
+            <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">集計期間・取得日時（日本時間）</th></tr></thead>
             <tbody id="vercelUsageRows"></tbody>
           </table>
         </div>
-        <button class="rounded-lg border border-slate-600 px-4 py-2 mt-4 text-sm" type="submit">入力した使用量を記録</button>
-        <p id="vercelUsageFeedback" class="text-sm text-slate-400 mt-2" role="status">記録はこのブラウザーに保存されます。前回比は同じ集計方式の記録を比較します。</p>
-      </form>
+      <p id="vercelUsageFeedback" class="text-sm text-slate-400 mt-2" role="status"></p>
       <div class="border-t border-slate-700 pt-4">
         <h3 class="font-semibold">本番の応答</h3>
         <button id="vercelCheck" data-csrf="__CSRF_TOKEN__" class="rounded-lg border border-slate-600 px-4 py-2 mt-2 text-sm" type="button">稼働を確認</button>
