@@ -841,11 +841,17 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
         <p class="text-sm text-slate-400 mt-1">6.3.0対応のVercel本番デプロイ開始は11月23日23:58（JST）。CPUの日別グラフでは11月23〜25日に増加が見られました。</p>
         <div class="flex flex-wrap gap-4 mt-3 text-sm">
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/~/usage" target="_blank" rel="noopener noreferrer">Vercel Usageを開く</a>
+          <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/~/usage/vercel-functions-fluid-cpu-duration?view=Type&amp;range=last-30-days" target="_blank" rel="noopener noreferrer">公式CPUの直近30日を開く</a>
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/ore-no-fusen/observability/vercel-functions" target="_blank" rel="noopener noreferrer">関数別の使用状況を開く</a>
         </div>
       </div>
       <p class="text-sm text-slate-400 mb-2">右上の「最新状態に更新」で全項目をVercel公式Usageから取得します。累計は対象30日分の公式Usageです。日別データが不足する場合は一部の合計を表示し、無料枠の判定は保留します。保存容量は直近の完了した集計枠の公式値です。</p>
       <form id="vercelUsageForm">
+        <fieldset class="flex flex-wrap gap-3 mb-3 text-sm">
+          <legend class="text-slate-400 mb-2">CPUを公式画面から転記するときは、直近30日の期間も入力してください（日本時間）</legend>
+          <label>開始 <input class="bg-slate-900" type="datetime-local" name="cpuPeriodStart"></label>
+          <label>終了 <input class="bg-slate-900" type="datetime-local" name="cpuPeriodEnd"></label>
+        </fieldset>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
             <thead><tr class="border-b border-slate-600 text-slate-400"><th scope="col">項目</th><th scope="col">使用量</th><th scope="col">無料枠</th><th scope="col">使用率</th><th scope="col">前回比</th><th scope="col">集計期間・取得日時（日本時間）</th><th scope="col">公式Usageから転記</th></tr></thead>

@@ -553,9 +553,18 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
     assert.match(await cpu.innerText(), /49分.*一部.*判定保留.*取得.*2026\/12\/02/s);
     assert.doesNotMatch(await cpu.innerText(), /5時間10分|上限超過/);
+    await page.locator('[name=cpuPeriodStart]').fill('2026-11-02T07:00');
+    await page.locator('[name=cpuPeriodEnd]').fill('2026-12-02T07:00');
+    await page.locator('[name=activeCpu]').fill('315');
+    await page.getByRole('button', { name: '入力した使用量を記録' }).click();
+    assert.match(await cpu.innerText(), /5時間15分.*131\.25% 上限超過.*公式画面・直近30日/s);
+    await page.evaluate(() => window.recordVercelStorageRefresh({
+      activeCpu: { used: 50, recordedAt: '2026-12-02T08:00:00.000Z', coverageComplete: false },
+    }));
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
+    assert.match(await cpu.innerText(), /5時間15分.*131\.25% 上限超過/s);
     assert.match(await page.locator('#vercelUsageFeedback').innerText(), /取得できませんでした/);
   } finally {
     await browser.close();
@@ -846,11 +855,15 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
         const form = document.getElementById('vercelUsageForm');
         for (const input of form.querySelectorAll('input')) input.value = '0';
         form.elements.namedItem('activeCpu').value = '180';
+        form.elements.namedItem('cpuPeriodStart').value = '2026-10-26T17:00';
+        form.elements.namedItem('cpuPeriodEnd').value = '2026-11-25T17:00';
         form.elements.namedItem('deploymentStorage').value = '8';
         form.elements.namedItem('functionsStorage').value = '3';
         form.requestSubmit();
         for (const input of form.querySelectorAll('input')) input.value = '0';
         form.elements.namedItem('activeCpu').value = '255';
+        form.elements.namedItem('cpuPeriodStart').value = '2026-10-27T17:00';
+        form.elements.namedItem('cpuPeriodEnd').value = '2026-11-26T17:00';
         form.elements.namedItem('deploymentStorage').value = '8.5';
         form.elements.namedItem('functionsStorage').value = '3';
         form.requestSubmit();
@@ -864,9 +877,15 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
     const save = page.getByRole('button', { name: '入力した使用量を記録' });
     await input.fill('180');
     await save.click();
+    assert.match(await page.locator('#vercelUsageFeedback').textContent(), /開始・終了/);
+    await page.locator('[name=cpuPeriodStart]').fill('2026-10-26T17:00');
+    await page.locator('[name=cpuPeriodEnd]').fill('2026-11-25T17:00');
+    await save.click();
     assert.equal(await rate(cpu).textContent(), '75%');
     assert.equal(await rate(cpu).evaluate(el => el.style.color), '');
     await input.fill('181');
+    await page.locator('[name=cpuPeriodStart]').fill('2026-10-27T17:00');
+    await page.locator('[name=cpuPeriodEnd]').fill('2026-11-26T17:00');
     await save.click();
     await page.reload();
     await tab.click();
@@ -874,6 +893,8 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
     assert.match(await change(cpu).textContent(), /^\+0.56%.*3時間0分/);
     assert.notEqual(await change(cpu).evaluate(el => el.style.color), 'rgb(252, 165, 165)');
     await input.fill('226.25');
+    await page.locator('[name=cpuPeriodStart]').fill('2026-10-28T17:00');
+    await page.locator('[name=cpuPeriodEnd]').fill('2026-11-27T17:00');
     await save.click();
     assert.match(await change(cpu).textContent(), /^\+25% 急増/);
     assert.equal(await change(cpu).evaluate(el => el.style.color), 'rgb(252, 165, 165)');

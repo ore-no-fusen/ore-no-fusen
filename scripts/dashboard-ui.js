@@ -229,7 +229,9 @@ function renderVercelUsage() {
     const recorded = new Date(saved?.recordedAt);
     const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
     const used = hasSavedValue ? saved.used : metric.used;
-    const partial = saved?.source === 'vercel' && Boolean(saved.periodStart) && saved.coverageComplete !== true;
+    const officialCpu = saved?.source === 'vercel-cpu-screen';
+    const partial = (saved?.source === 'vercel' && Boolean(saved.periodStart) && saved.coverageComplete !== true)
+      || (metric.id === 'activeCpu' && hasSavedValue && saved.coverageComplete !== true);
     const ratio = !hasSavedValue || metric.limit === null || partial ? null : used / metric.limit;
     const warning = ratio !== null && ratio > 0.75;
     const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
@@ -248,7 +250,10 @@ function renderVercelUsage() {
       partial && metric.limit !== null ? '判定保留' : ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
       change.text,
       hasSavedValue
-        ? saved.source === 'vercel'
+        ? officialCpu
+          ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
+            + '（公式画面・直近30日）／記録 ' + formatVercelDate(recorded)
+          : saved.source === 'vercel'
           ? (saved.periodEnd
             ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
             : formatVercelDate(recorded) + ' 集計枠の開始') + '（公式Usage）'
@@ -323,6 +328,8 @@ window.recordVercelStorageRefresh = storage => {
       const incoming = storage?.[id];
       if (!validUsage(incoming?.used) || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
       const current = updated[id];
+      if (current?.source === 'vercel-cpu-screen'
+        && (incoming.coverageComplete !== true || Date.parse(incoming.periodEnd) <= Date.parse(current.periodEnd))) continue;
       if (current?.source === 'vercel' && Date.parse(current.recordedAt) > Date.parse(incoming.recordedAt)) continue;
       const samePeriod = Boolean(current?.periodEnd) === Boolean(incoming.periodEnd);
       const previous = current?.source === 'vercel' && samePeriod
@@ -342,16 +349,33 @@ window.recordVercelStorageRefresh = storage => {
 };
 vercelUsageForm?.addEventListener('submit', event => {
   event.preventDefault();
+  const status = document.getElementById('vercelUsageFeedback');
+  const { elements } = vercelUsageForm;
+  const cpuStart = Date.parse(elements.namedItem('cpuPeriodStart').value + '+09:00');
+  const cpuEnd = Date.parse(elements.namedItem('cpuPeriodEnd').value + '+09:00');
+  const cpuHours = (cpuEnd - cpuStart) / 3600000;
+  if (validUsage(elements.namedItem('activeCpu').valueAsNumber)
+    && !(cpuHours >= 719 && cpuHours <= 721)) {
+    status.textContent = 'CPUには公式画面の直近30日の開始・終了を日本時間で入力してください。';
+    return;
+  }
   const pending = Object.fromEntries(vercelMetrics.flatMap(metric => {
     const used = vercelUsageForm.elements.namedItem(metric.id).valueAsNumber;
     if (!validUsage(used)) return [];
     const current = savedVercelUsage[metric.id];
+    if (metric.id === 'activeCpu') {
+      return [[metric.id, {
+        used, recordedAt: new Date().toISOString(), source: 'vercel-cpu-screen', coverageComplete: true,
+        periodStart: new Date(cpuStart).toISOString(), periodEnd: new Date(cpuEnd).toISOString(),
+        previous: current?.source === 'vercel-cpu-screen' && Date.parse(current.periodEnd) < cpuEnd
+          ? { used: current.used, recordedAt: current.recordedAt } : undefined,
+      }]];
+    }
     const previous = validUsage(current?.used) && Number.isFinite(Date.parse(current.recordedAt))
       ? { used: current.used, recordedAt: current.recordedAt }
       : { used: metric.used };
     return [[metric.id, { used, recordedAt: new Date().toISOString(), previous }]];
   }));
-  const status = document.getElementById('vercelUsageFeedback');
   if (!Object.keys(pending).length) {
     status.textContent = '記録する使用量を入力してください。';
     return;
