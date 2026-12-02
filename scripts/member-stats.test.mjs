@@ -27,6 +27,7 @@ test('Vercel保存容量は同じ集計日のプロジェクトを合算し、�
   assert.equal(result.activeCpu.periodStart, "2026-11-02T08:00:00.000Z");
   assert.equal(result.activeCpu.periodEnd, "2026-12-02T08:00:00.000Z");
   assert.equal(result.invocations.used, 0);
+  assert.equal(result.invocations.dataStart, latest);
   const completedDays = Array.from({ length: 29 }, (_, i) => new Date(Date.parse(result.activeCpu.periodStart) + i * 86400000).toISOString());
   const complete = readVercelUsage(completedDays.map(cpu).join('\n'), new Date(fetchedAt));
   assert.equal(complete.activeCpu.coverageComplete, true);
@@ -592,7 +593,7 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
     assert.match(await storage.innerText(), /公式Usage/);
     const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
-    assert.match(await cpu.innerText(), /49分.*一部.*30日分不足.*取得.*2026\/12\/02/s);
+    assert.match(await cpu.innerText(), /49分.*一部.*20\.42%（取得分・約6\.7日間）.*取得.*2026\/12\/02/s);
     assert.doesNotMatch(await cpu.innerText(), /5時間10分|上限超過/);
     assert.equal(await page.locator('#vercelUsageRows input').count(), 0);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);

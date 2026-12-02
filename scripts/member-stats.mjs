@@ -864,7 +864,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
         </div>
       </div>
       <p class="text-sm text-slate-400 mb-2">このタブを初めて開いたときにVercelの使用量を取得します。「最新状態に更新」で再取得できます。</p>
-      <p class="text-sm text-slate-400 mb-2">「30日分不足」は、取得できた日だけの合計です。直近30日の使用率は計算できません。</p>
+      <p class="text-sm text-slate-400 mb-2">「取得分」の使用率は、取得できた使用量をHobbyの無料枠と比べた値です。日数は取得データの最初から最後までの期間で、直近30日の合計には未取得分も加わります。</p>
       <p id="vercelUsageFeedback" data-csrf="__CSRF_TOKEN__" class="text-sm text-slate-400" role="status"></p>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">

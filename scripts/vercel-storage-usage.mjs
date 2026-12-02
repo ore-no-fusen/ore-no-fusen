@@ -72,7 +72,6 @@ export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeri
     daily.set(key, bucket);
   }
 
-  const earliest = Math.min(...cpuDays);
   const usage = {};
   for (const { id, start, end, used } of [...daily.values()].sort((a, b) => a.start - b.start)) {
     const recordedAt = new Date(start).toISOString();
@@ -90,7 +89,7 @@ export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeri
         periodStart: new Date(period.from).toISOString(),
         periodEnd: new Date(period.to).toISOString(),
         coverageComplete: period.completedDays.every(day => cpuDays.has(day)),
-        ...(Number.isFinite(earliest) ? { dataStart: new Date(earliest).toISOString() } : {}),
+        dataStart: existing?.dataStart ?? recordedAt,
         ...(Number.isFinite(end) ? { latestBucketEnd: new Date(end).toISOString() } : {}),
       }),
     };
