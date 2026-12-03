@@ -2,7 +2,9 @@
 pageClass: feature-comparison-page
 ---
 
-# Web版とiPhone版の機能比較
+<a id="web版とiphone版の機能比較"></a>
+
+# 501 Web版とiPhone版の機能比較
 
 **送れる＝相手側で見られる・使える。** 主な7項目を抜粋。
 
@@ -42,7 +44,7 @@ pageClass: feature-comparison-page
 <tr><td>ファイル</td><td>×</td><td>△</td></tr>
 </tbody></table>
 
-送信専用のブラウザ画面は[016 WebからPCにファイルを送る（設計案）](./016_WEB_FILE_SEND#screens)を参照します。
+送信専用のブラウザ画面は[303 WebからPCにファイルを送る（設計案）](./016_WEB_FILE_SEND#screens)を参照します。
 <p class="comparison-condition">△ 静止画：受信済み画像の返送のみ<br>△ ファイル：対応アプリで開く</p>
 </section>
 </div>

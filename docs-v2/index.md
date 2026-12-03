@@ -110,7 +110,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
 
 <DesignContents />
 
-この目次は利用目的から探す入口です。[000-T 機能ツリー](./000_FEATURE_TREE)では、機能を [すぐ書ける](./000_FEATURE_TREE#concept-write)・[強調できる](./000_FEATURE_TREE#concept-emphasize)・[そこにある](./000_FEATURE_TREE#concept-available) のコンセプトからたどれます。
+設計書番号は3桁です。先頭の1桁が大区分、下2桁が区分内の通番です。新しい設計書は該当区分の次の通番を使い、既存番号は引き継ぎます。
+
+この目次は利用目的から探す入口です。[103 機能ツリー](./000_FEATURE_TREE)では、機能を [すぐ書ける](./000_FEATURE_TREE#concept-write)・[強調できる](./000_FEATURE_TREE#concept-emphasize)・[そこにある](./000_FEATURE_TREE#concept-available) のコンセプトからたどれます。
 
 基礎機能には、付箋やアプリとして日常的に必要な操作を置きます。拡張機能は、どの製品価値を伸ばすかを設計書に示します。既存の利用目的に操作を足す場合は該当ページへ置きます。問い合わせや配布など、アプリを支える仕事は共通設計と開発・運用で扱います。
 
@@ -120,7 +122,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
   <!-- ===== 000-I ===== -->
   <div class="doc-card">
     <div class="doc-card-header">
-      <span class="doc-badge badge-000i">000-I</span>
+      <span class="doc-badge badge-000i">101</span>
       <div class="doc-card-title">
         <a href="./000_INTENTION_LAYER">Intention Layer</a>
         <div class="doc-subtitle">AIエージェント時代の上位思想・プロダクト定義</div>
@@ -141,7 +143,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
   <!-- ===== 000 ===== -->
   <div class="doc-card">
     <div class="doc-card-header">
-      <span class="doc-badge badge-000">000</span>
+      <span class="doc-badge badge-000">102</span>
       <div class="doc-card-title">
         <a href="./000_REQUIREMENTS">要求仕様</a>
         <div class="doc-subtitle">機能要件・非機能要件・USDM</div>
@@ -164,7 +166,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
   <!-- ===== 001 ===== -->
   <div class="doc-card">
     <div class="doc-card-header">
-      <span class="doc-badge badge-001">001</span>
+      <span class="doc-badge badge-001">104</span>
       <div class="doc-card-title">
         <a href="./001_OVERVIEW">システム全体像</a>
         <div class="doc-subtitle">登場人物・技術スタック・データフロー</div>
@@ -183,7 +185,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
   <!-- ===== 002 ===== -->
   <div class="doc-card">
     <div class="doc-card-header">
-      <span class="doc-badge badge-002">002</span>
+      <span class="doc-badge badge-002">201</span>
       <div class="doc-card-title">
         <a href="./002_PC">PCローカル・UI設計</a>
         <div class="doc-subtitle">画面構成・モジュール構造・データ構造</div>
@@ -208,7 +210,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
   <!-- ===== 003 ===== -->
   <div class="doc-card">
     <div class="doc-card-header">
-      <span class="doc-badge badge-003">003</span>
+      <span class="doc-badge badge-003">301</span>
       <div class="doc-card-title">
         <a href="./003_IPHONE">クラウド同期・iPhone設計</a>
         <div class="doc-subtitle">Service Worker・データ構造・データフロー</div>
@@ -229,7 +231,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
   <!-- ===== 004 ===== -->
   <div class="doc-card">
     <div class="doc-card-header">
-      <span class="doc-badge badge-004">004</span>
+      <span class="doc-badge badge-004">402</span>
       <div class="doc-card-title">
         <a href="./004_TEST">テスト設計</a>
         <div class="doc-subtitle">テスト戦略・対象一覧・実行方法</div>
@@ -251,7 +253,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
   <div style="display: flex; flex-direction: column; gap: 20px;">
     <div class="doc-card" style="margin-bottom: 0;">
       <div class="doc-card-header">
-        <span class="doc-badge badge-005">005</span>
+        <span class="doc-badge badge-005">502</span>
         <div class="doc-card-title">
           <a href="./005_GLOSSARY">用語集</a>
           <div class="doc-subtitle">専門用語・略語一覧</div>
@@ -260,7 +262,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
       <div class="doc-card-header">
-        <span class="doc-badge badge-006">006</span>
+        <span class="doc-badge badge-006">401</span>
         <div class="doc-card-title">
           <a href="./006_ARCHITECTURE">4+1 Viewアーキテクチャ</a>
           <div class="doc-subtitle">4+1 View Model・システム全体俯瞰図</div>
@@ -269,7 +271,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
       <div class="doc-card-header">
-        <span class="doc-badge badge-007">007</span>
+        <span class="doc-badge badge-007">404</span>
         <div class="doc-card-title">
           <a href="./007_COMMUNICATION">コミュニケーション設計</a>
           <div class="doc-subtitle">ユーザーと開発者の 1 対 1 掲示板</div>
@@ -278,7 +280,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
       <div class="doc-card-header">
-        <span class="doc-badge badge-008">008</span>
+        <span class="doc-badge badge-008">403</span>
         <div class="doc-card-title">
           <a href="./008_DISTRIBUTION">配布設計（MSIX / MSI）</a>
           <div class="doc-subtitle">Microsoft Store MSIXへの一本化と既存版からの移行設計</div>
@@ -299,7 +301,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
       <div class="doc-card-header">
-        <span class="doc-badge badge-100">100</span>
+        <span class="doc-badge badge-100">503</span>
         <div class="doc-card-title">
           <a href="./100_PRIVACY">プライバシーポリシー</a>
           <div class="doc-subtitle">Google Drive連携・ログ・データ削除方針</div>
@@ -308,7 +310,7 @@ import DesignContents from './.vitepress/DesignContents.vue'
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
       <div class="doc-card-header">
-        <span class="doc-badge badge-101">101</span>
+        <span class="doc-badge badge-101">504</span>
         <div class="doc-card-title">
           <a href="./101_TERMS">利用規約</a>
           <div class="doc-subtitle">利用条件・免責事項・外部サービスの扱い</div>

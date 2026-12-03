@@ -3,7 +3,9 @@ title: 200 Siri から PC に付箋を送る
 outline: deep
 ---
 
-# 📣 200 Siri から PC に付箋を送る
+<a id="📣-200-siri-から-pc-に付箋を送る"></a>
+
+# 📣 304 Siri から PC に付箋を送る
 
 <p class="lead-text">
 iPhone の Siri に話しかけるだけで、PC の俺の付箋に新しい付箋を立ち上げる手順です。実験的な先行機能のため、ご利用は自己責任でお願いします。

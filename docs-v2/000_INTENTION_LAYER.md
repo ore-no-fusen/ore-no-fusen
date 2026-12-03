@@ -3,7 +3,9 @@ title: 000-I Intention Layer
 outline: deep
 ---
 
-# 000-I Intention Layer
+<a id="_000-i-intention-layer"></a>
+
+# 101 Intention Layer
 
 <p class="lead-text">
 AIエージェント時代の上位思想・プロダクト定義

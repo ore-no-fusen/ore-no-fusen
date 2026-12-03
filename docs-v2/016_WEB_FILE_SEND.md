@@ -3,7 +3,9 @@ layout: doc
 aside: false
 ---
 
-# 016 WebからPCにファイルを送る
+<a id="_016-webからpcにファイルを送る"></a>
+
+# 303 WebからPCにファイルを送る
 
 > 設計案。ブラウザ送信機能は実装前。
 
@@ -102,9 +104,9 @@ sequenceDiagram
 
 ## 関連仕様
 
-- [002 PCローカル・UI設計](./002_PC)の設定画面
-- [003 クラウド同期・iPhone設計](./003_IPHONE)の汎用ファイル添付とWindows受信
-- [015 Web版とiPhone版の機能比較](./015_WEB_IPHONE_COMPARISON)
+- [201 PCローカル・UI設計](./002_PC)の設定画面
+- [301 クラウド同期・iPhone設計](./003_IPHONE)の汎用ファイル添付とWindows受信
+- [501 Web版とiPhone版の機能比較](./015_WEB_IPHONE_COMPARISON)
 
 <style>
 .file-send-function-table { overflow-x: auto; }

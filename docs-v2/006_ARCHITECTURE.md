@@ -3,7 +3,9 @@ title: 006 4+1 Viewアーキテクチャ
 outline: deep
 ---
 
-# 📐 006 4+1 Viewアーキテクチャ
+<a id="📐-006-4-1-viewアーキテクチャ"></a>
+
+# 📐 401 4+1 Viewアーキテクチャ
 
 <p class="lead-text">
 4+1 View Model・システム全体俯瞰図

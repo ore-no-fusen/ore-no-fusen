@@ -3,7 +3,9 @@ title: 008 配布設計（Microsoft Store MSIX）
 outline: deep
 ---
 
-# 008 配布設計（Microsoft Store MSIX）
+<a id="_008-配布設計-microsoft-store-msix"></a>
+
+# 403 配布設計（Microsoft Store MSIX）
 
 <p class="lead-text">
 Microsoft Store向けMSIXを唯一の正式配布形式とし、既存MSI・NSIS利用者を安全に移行する方式を定義します。

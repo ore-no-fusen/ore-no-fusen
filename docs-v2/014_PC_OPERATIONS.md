@@ -7,7 +7,9 @@ outline: deep
 import { withBase } from 'vitepress'
 </script>
 
-# 014 PC画面・機能割り当て設計
+<a id="_014-pc画面・機能割り当て設計"></a>
+
+# 202 PC画面・機能割り当て設計
 
 <p class="version-info">設計案 v0.4 / 2026-11-12</p>
 

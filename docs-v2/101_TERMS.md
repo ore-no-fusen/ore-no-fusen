@@ -3,7 +3,9 @@ title: 101 利用規約
 outline: deep
 ---
 
-# 101 利用規約
+<a id="_101-利用規約"></a>
+
+# 504 利用規約
 
 <p class="lead-text">
 俺の付箋の利用条件、免責事項、Google Drive 連携の扱いについて説明します。

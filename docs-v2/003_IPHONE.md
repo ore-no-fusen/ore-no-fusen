@@ -3,7 +3,9 @@ title: 003 クラウド同期・iPhone設計
 outline: deep
 ---
 
-# 📱 003 クラウド同期・iPhone設計
+<a id="📱-003-クラウド同期・iphone設計"></a>
+
+# 📱 301 クラウド同期・iPhone設計
 
 <p class="lead-text">
 画面構成・Service Worker・データ構造・データフロー
@@ -1389,7 +1391,7 @@ sequenceDiagram
 
 ### 6.4.1 FileDrop（汎用ファイル添付）
 
-ブラウザの送信専用画面で共用する範囲は[016 WebからPCにファイルを送る（設計案）](./016_WEB_FILE_SEND#sequence)を参照します。
+ブラウザの送信専用画面で共用する範囲は[303 WebからPCにファイルを送る（設計案）](./016_WEB_FILE_SEND#sequence)を参照します。
 
 PDF・Excel（xls/xlsx）・Word（doc/docx）・ZIP・音声を含む汎用ファイルを選択できる。形式で選択を制限しない。write画面の📷・🎬と並ぶ「📎 ファイル」で、iOS標準のファイル選択画面を開く。選択後に元名を表示し、×で解除できる。本文なしでも送信でき、ファイル名で本文を上書きしない。
 
