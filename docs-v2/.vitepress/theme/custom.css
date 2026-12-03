@@ -288,3 +288,39 @@
   width: 175px !important; min-width: 175px !important; max-width: 175px !important;
   white-space: normal !important; text-align: left !important;
 }
+
+/* PC操作の割り当て表の先頭列は、操作名や画面名を表示する。 */
+.pc-operations-page .vp-doc table {
+  display: table;
+  table-layout: fixed;
+}
+.pc-operations-page .vp-doc table :is(th, td) {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.pc-operations-page .vp-doc table :is(th, td):first-child {
+  width: 34% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding-inline: 12px !important;
+  text-align: left !important;
+  white-space: normal !important;
+}
+.pc-design-roles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pc-design-roles > div {
+  padding: 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+}
+.pc-design-roles p { margin: 4px 0 0; }
+@media (max-width: 520px) {
+  .pc-design-roles { grid-template-columns: 1fr; }
+  .pc-operations-page .vp-doc table :is(th, td) { padding: 6px; }
+  .pc-operations-page .vp-doc table :is(th, td):first-child { padding-inline: 6px !important; }
+}

@@ -12,7 +12,7 @@ export const designNavigation = [
     text: '2. 基礎機能',
     items: [
       { text: '201 PCで書く・貼る・整理する', link: '/002_PC' },
-      { text: '202 PC画面・機能割り当て設計', link: '/014_PC_OPERATIONS' },
+      { text: '202 PC操作の入口（201の補足）', link: '/014_PC_OPERATIONS' },
     ],
   },
   {
