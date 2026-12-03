@@ -21,7 +21,6 @@ export const designNavigation = [
       { text: '① iPhoneで付箋を使う', link: '/003_IPHONE' },
       { text: '② Webで付箋を見る・編集する', link: '/013_WEB_SHARE' },
       { text: '③ WebからPCにファイルを送る', link: '/016_WEB_FILE_SEND' },
-      { text: '007 開発者に問い合わせる', link: '/007_COMMUNICATION' },
       { text: '200 SiriでPCに付箋を送る（実験的）', link: '/200_SIRI_SETUP' },
     ],
   },
@@ -31,6 +30,7 @@ export const designNavigation = [
       { text: '006 4+1 Viewアーキテクチャ', link: '/006_ARCHITECTURE' },
       { text: '004 テスト設計', link: '/004_TEST' },
       { text: '008 配布設計', link: '/008_DISTRIBUTION' },
+      { text: '007 開発者に問い合わせる', link: '/007_COMMUNICATION' },
     ],
   },
   {
