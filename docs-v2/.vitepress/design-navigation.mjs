@@ -31,6 +31,7 @@ export const designNavigation = [
       { text: '402 テスト設計', link: '/004_TEST' },
       { text: '403 配布設計', link: '/008_DISTRIBUTION' },
       { text: '404 開発者に問い合わせる', link: '/007_COMMUNICATION' },
+      { text: '405 会員番号と機能利用分析', link: '/009_MEMBERSHIP' },
     ],
   },
   {

@@ -78,3 +78,11 @@ pageClass: feature-comparison-page
 .feature-comparison-page .comparison-basis { font-size: 13px; margin-top: 18px; }
 @media (max-width: 640px) { .feature-comparison-page .comparison-directions { grid-template-columns: minmax(0, 1fr); } }
 </style>
+
+## 改版履歴
+
+<p class="table-caption">表15-3　改版履歴</p>
+
+| 日付 | 内容 |
+| --- | --- |
+| 2026-12-04 | 文書番号を015から501へ変更し、比較資料として目次に掲載。 |

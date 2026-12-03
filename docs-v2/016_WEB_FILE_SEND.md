@@ -113,3 +113,11 @@ sequenceDiagram
 .file-send-function-table table { min-width: 840px; }
 .file-send-function-table td:nth-child(5) { min-width: 270px; }
 </style>
+
+## 改版履歴
+
+<p class="table-caption">表16-2　改版履歴</p>
+
+| 日付 | 内容 |
+| --- | --- |
+| 2026-12-04 | 文書番号を016から303へ変更。漫画、画面案、送受信シーケンス、価値との対応を含む設計案を掲載。 |
