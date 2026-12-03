@@ -1,5 +1,6 @@
 ---
 layout: doc
+aside: false
 title: 俺の付箋 — 設計書ポータル
 ---
 
@@ -91,51 +92,6 @@ html.dark .doc-card-header {
   margin-bottom: 4px;
 }
 
-/* ===== 読む順序ボックス ===== */
-.read-order {
-  background: #fefce8;
-  border: 1.5px solid #fbbf24;
-  border-radius: 12px;
-  padding: 16px 20px;
-  margin-bottom: 32px;
-  font-size: 13px;
-  line-height: 1.8;
-}
-html.dark .read-order {
-  background: #422006;
-  border-color: #b45309;
-}
-
-.read-order strong { color: #92400e; }
-html.dark .read-order strong { color: #fde68a; }
-
-.read-order a { text-decoration: none; }
-.read-order a:hover { text-decoration: underline; }
-.read-order .note-text { color: #78350f; font-size: 12px; margin-top: 8px; }
-html.dark .read-order .note-text { color: #fcd34d; }
-
-.seq-badge {
-  font-weight: 700;
-  border-radius: 99px;
-  padding: 2px 8px;
-  margin-right: 4px;
-  display: inline-block;
-  font-size: 11px;
-}
-
-.vp-doc .doc-list-table th:first-child,
-.vp-doc .doc-list-table td:first-child {
-  width: 64px !important;
-  min-width: 64px !important;
-  max-width: 64px !important;
-  padding-left: 8px !important;
-  padding-right: 8px !important;
-}
-.doc-list-table .doc-badge {
-  min-width: 42px;
-  text-align: center;
-  box-sizing: border-box;
-}
 </style>
 
 <div class="portal-header">
@@ -146,54 +102,19 @@ html.dark .read-order .note-text { color: #fcd34d; }
 
 ---
 
-## 設計書一覧
+<script setup>
+import DesignContents from './.vitepress/DesignContents.vue'
+</script>
 
-<p class="table-caption">表1　設計書一覧</p>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:12px 0;">
-<table class="module-table doc-list-table">
-  <tr><th style="width:58px">No</th><th>タイトル</th><th>内容</th></tr>
-  <tr><td><span class="doc-badge badge-000i">000-I</span></td><td><strong><a href="./000_INTENTION_LAYER">Intention Layer</a></strong></td><td>AIエージェント時代の上位思想・プロダクト定義</td></tr>
-  <tr><td><span class="doc-badge badge-000">000</span></td><td><strong><a href="./000_REQUIREMENTS">要求仕様</a></strong></td><td>プロダクトが満たすべき機能・非機能要件</td></tr>
-  <tr><td><span class="doc-badge badge-000">000-T</span></td><td><strong><a href="./000_FEATURE_TREE">機能ツリー（マスターツリー）</a></strong></td><td>コンセプト→要求→実現案→実画面→モジュール→テストの正本ツリー</td></tr>
-  <tr><td><span class="doc-badge badge-001">001</span></td><td><strong><a href="./001_OVERVIEW">システム全体像</a></strong></td><td>登場人物・技術スタック・データフロー等</td></tr>
-  <tr><td><span class="doc-badge badge-002">002</span></td><td><strong><a href="./002_PC">PCローカル・UI設計</a></strong></td><td>画面構成・モジュール・データ構造・フロー</td></tr>
-  <tr><td><span class="doc-badge badge-003">003</span></td><td><strong><a href="./003_IPHONE">クラウド同期・iPhone設計</a></strong></td><td>画面構成・Service Worker・データ構造等</td></tr>
-</table>
-<table class="module-table doc-list-table">
-  <tr><th style="width:58px">No</th><th>タイトル</th><th>内容</th></tr>
-  <tr><td><span class="doc-badge badge-004">004</span></td><td><strong><a href="./004_TEST">テスト設計</a></strong></td><td>テスト戦略・テスト対象・実行方法・領域等</td></tr>
-  <tr><td><span class="doc-badge badge-005">005</span></td><td><strong><a href="./005_GLOSSARY">用語集</a></strong></td><td>専門用語・略語一覧</td></tr>
-  <tr><td><span class="doc-badge badge-006">006</span></td><td><strong><a href="./006_ARCHITECTURE">4+1 Viewアーキテクチャ</a></strong></td><td>4+1 View Model・システム全体俯瞰図</td></tr>
-  <tr><td><span class="doc-badge badge-007">007</span></td><td><strong><a href="./007_COMMUNICATION">コミュニケーション設計</a></strong></td><td>ユーザーと開発者の 1 対 1 掲示板・安全な日次確認</td></tr>
-  <tr><td><span class="doc-badge badge-008">008</span></td><td><strong><a href="./008_DISTRIBUTION">配布設計（Microsoft Store MSIX）</a></strong></td><td>5.0.0移行開始から5.1.0 MSIX一本化までの配布・更新・データ移行</td></tr>
-  <tr><td><span class="doc-badge badge-003">013</span></td><td><strong><a href="./013_WEB_SHARE">クイックランチャー付箋 Web共有</a></strong></td><td>Drive経由のWeb閲覧・編集、保存容量と自動整理</td></tr>
-  <tr><td><span class="doc-badge badge-002">014</span></td><td><strong><a href="./014_PC_OPERATIONS">PC画面・機能割り当て設計</a></strong></td><td>画面・配置・機能一覧・代表ユースケースと段階的改善案</td></tr>
-  <tr><td><span class="doc-badge badge-003">015</span></td><td><strong><a href="./015_WEB_IPHONE_COMPARISON">Web版とiPhone版の機能比較</a></strong></td><td>両画面の用途・同期・添付機能の違い</td></tr>
-  <tr><td><span class="doc-badge badge-100">100</span></td><td><strong><a href="./100_PRIVACY">プライバシーポリシー</a></strong></td><td>Google Drive連携・ログ・データ削除方針</td></tr>
-  <tr><td><span class="doc-badge badge-101">101</span></td><td><strong><a href="./101_TERMS">利用規約</a></strong></td><td>利用条件・免責事項・外部サービスの扱い</td></tr>
-  <tr><td><span class="doc-badge badge-200">200</span></td><td><strong><a href="./200_SIRI_SETUP">Siri から PC に付箋を送る</a></strong></td><td>iPhone のショートカット App を使った音声送信の設定手順（実験的）</td></tr>
-</table>
-</div>
+## 設計書の目次
 
----
+<DesignContents />
 
-<div class="read-order">
-  <strong>📖 読む順序</strong>：<br>
-  <a href="./000_INTENTION_LAYER"><span class="seq-badge" style="background:#fae8ff;color:#86198f;">000-I</span>Intention Layer</a> →
-  <a href="./000_REQUIREMENTS"><span class="seq-badge" style="background:#ede9fe;color:#4c1d95;">000</span>要求仕様</a> →
-  <a href="./001_OVERVIEW"><span class="seq-badge" style="background:#dbeafe;color:#1e40af;">001</span>システム全体像</a> →
-  <a href="./002_PC"><span class="seq-badge" style="background:#dbeafe;color:#1e40af;">002</span>PCローカル・UI設計</a> →
-  <a href="./003_IPHONE"><span class="seq-badge" style="background:#dcfce7;color:#14532d;">003</span>クラウド同期・iPhone設計</a> →
-  <a href="./004_TEST"><span class="seq-badge" style="background:#f3e8ff;color:#6b21a8;">004</span>テスト設計</a> →
-  <a href="./005_GLOSSARY"><span class="seq-badge" style="background:#fee2e2;color:#991b1b;">005</span>用語集</a> →
-  <a href="./006_ARCHITECTURE"><span class="seq-badge" style="background:#e0f2fe;color:#075985;">006</span>4+1 Viewアーキテクチャ</a> →
-  <a href="./007_COMMUNICATION"><span class="seq-badge" style="background:#fce7f3;color:#9d174d;">007</span>コミュニケーション設計</a> →
-  <a href="./008_DISTRIBUTION"><span class="seq-badge" style="background:#ccfbf1;color:#115e59;">008</span>配布設計</a>
-  
-  <div class="note-text">⚠️ <strong>000-I（Intention Layer）</strong> は「何者として作るか」を定義する上位思想です。<strong>000（要求仕様）</strong> は「なぜ作るか・何を作るか」を定義する文書です。<strong>001〜008（設計書）</strong> は「どう作るか」を定義する別の文書群です。初めて読む方は000-Iから順に読むことを推奨します。</div>
-</div>
+この目次は利用目的から探す入口です。[000-T 機能ツリー](./000_FEATURE_TREE)では、機能を [すぐ書ける](./000_FEATURE_TREE#concept-write)・[強調できる](./000_FEATURE_TREE#concept-emphasize)・[そこにある](./000_FEATURE_TREE#concept-available) のコンセプトからたどれます。
 
----
+新しい機能は、利用者の目的が既存の機能と同じならそのページへ、目的が増えるなら拡張機能へ置きます。複数の機能で使う仕様は共通設計で扱います。
+
+## 各設計書の詳細
 
 <div class="doc-grid">
   <!-- ===== 000-I ===== -->

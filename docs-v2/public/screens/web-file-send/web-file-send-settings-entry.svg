@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 352" role="img" aria-labelledby="title">
+  <title id="title">Windowsの設定。左メニューの「iPhone連携」の直下に「WebからPCにファイルを送る」を追加</title>
+  <rect x="2" y="2" width="596" height="348" rx="15" fill="#fff" stroke="#b7c5dc" stroke-width="4"/>
+  <path d="M4 62h592M285 63v285" fill="none" stroke="#d9e1ef" stroke-width="2"/>
+  <path d="M4 63h280v284H18a14 14 0 0 1-14-14z" fill="#f5f7fc"/>
+  <g font-family="Segoe UI, Yu Gothic UI, Meiryo, sans-serif" fill="#202436">
+    <text x="23" y="42" font-size="28" font-weight="700">設定</text>
+    <g font-size="22">
+      <text x="24" y="100">一般</text>
+      <text x="24" y="139">データ管理</text>
+      <text x="24" y="178">iPhone連携</text>
+      <text x="24" y="282">ホットキー</text>
+    </g>
+    <rect x="12" y="193" width="261" height="61" rx="9" fill="#dce7ff" stroke="#3157b6" stroke-width="3"/>
+    <text x="23" y="230" font-size="19" font-weight="700" fill="#173b90">WebからPCにファイルを送る</text>
+    <path d="M348 224h-60m13-11-13 11 13 11" fill="none" stroke="#3157b6" stroke-width="4"/>
+    <text x="363" y="232" font-size="25" font-weight="700" fill="#173b90">ここに追加</text>
+    <rect x="315" y="96" width="250" height="55" rx="8" fill="#f4f6fa" stroke="#d9e1ef" stroke-width="2"/>
+    <text x="335" y="131" font-size="21">送信用QRコードを表示</text>
+  </g>
+</svg>

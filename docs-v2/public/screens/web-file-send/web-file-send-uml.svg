@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" role="img" aria-labelledby="title desc">
+  <title id="title">WebからPCにファイルを送る UMLユースケース図</title>
+  <desc id="desc">利用者はシステムの外側に立ち、送信ページを用意する、Webからファイルを送る、Windowsで添付付き付箋を開く、の3機能を使う。</desc>
+  <rect width="900" height="390" fill="#fff"/>
+  <g font-family="Segoe UI, Yu Gothic UI, Meiryo, sans-serif" fill="#202436" text-anchor="middle">
+    <rect x="274" y="24" width="602" height="342" rx="4" fill="#f8faff" stroke="#5b6682" stroke-width="2"/>
+    <text x="575" y="58" font-size="22">俺の付箋「WebからPCにファイルを送る」</text>
+    <g stroke="#4e5b76" stroke-width="2.4" fill="none">
+      <circle cx="105" cy="157" r="17"/>
+      <path d="M105 174v47m-29-29h58m-29 29-23 30m23-30 23 30"/>
+      <path d="M153 194 384 116M153 194h231M153 194 384 300"/>
+    </g>
+    <text x="105" y="282" font-size="23">利用者</text>
+    <g fill="#fff" stroke="#4e5b76" stroke-width="2">
+      <ellipse cx="607" cy="116" rx="223" ry="33"/>
+      <ellipse cx="607" cy="194" rx="223" ry="33"/>
+      <ellipse cx="607" cy="300" rx="223" ry="33"/>
+    </g>
+    <g font-size="22" dominant-baseline="central">
+      <text x="607" y="116">送信ページを用意する</text>
+      <text x="607" y="194">Webからファイルを送る</text>
+      <text x="607" y="300">Windowsで添付付き付箋を開く</text>
+    </g>
+  </g>
+</svg>

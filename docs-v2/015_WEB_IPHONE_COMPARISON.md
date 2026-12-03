@@ -41,6 +41,8 @@ pageClass: feature-comparison-page
 <tr><td>動画</td><td>×</td><td>○</td></tr>
 <tr><td>ファイル</td><td>×</td><td>△</td></tr>
 </tbody></table>
+
+送信専用のブラウザ画面は[016 WebからPCにファイルを送る（設計案）](./016_WEB_FILE_SEND#screens)を参照します。
 <p class="comparison-condition">△ 静止画：受信済み画像の返送のみ<br>△ ファイル：対応アプリで開く</p>
 </section>
 </div>

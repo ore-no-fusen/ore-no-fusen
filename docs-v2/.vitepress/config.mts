@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
+import { designNavigation } from './design-navigation.mjs'
 import { htmlBaseLinks } from './html-links.mjs'
 
 const docsBase = '/ore-no-fusen/'
@@ -63,28 +64,7 @@ export default withMermaid(defineConfig({
           ]
         }
       ],
-      '/': [
-        {
-          text: '設計書一覧',
-          items: [
-            { text: 'INDEX', link: '/' },
-            { text: '000-I Intention Layer', link: '/000_INTENTION_LAYER' },
-            { text: '000 要求仕様', link: '/000_REQUIREMENTS' },
-            { text: '001 システム全体像', link: '/001_OVERVIEW' },
-            { text: '002 PC版設計', link: '/002_PC' },
-            { text: '003 iPhone版設計', link: '/003_IPHONE' },
-            { text: '004 テスト仕様', link: '/004_TEST' },
-            { text: '005 用語集', link: '/005_GLOSSARY' },
-            { text: '006 アーキテクチャ', link: '/006_ARCHITECTURE' },
-            { text: '007 コミュニケーション設計', link: '/007_COMMUNICATION' },
-            { text: '013 クイックランチャー付箋 Web共有', link: '/013_WEB_SHARE' },
-            { text: '014 PC画面・機能割り当て', link: '/014_PC_OPERATIONS' },
-            { text: '100 プライバシーポリシー', link: '/100_PRIVACY' },
-            { text: '101 利用規約', link: '/101_TERMS' },
-            { text: '200 Siri から PC に付箋を送る', link: '/200_SIRI_SETUP' }
-          ]
-        }
-      ]
+      '/': designNavigation
     },
 
     search: {
