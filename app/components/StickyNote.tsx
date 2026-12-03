@@ -167,6 +167,9 @@ const StickyNote = memo(function StickyNote() {
 
     // 保存失敗トースト
     const [showSaveError, setShowSaveError] = useState(false);
+    const [dismissedRecoveryBody, setDismissedRecoveryBody] = useState<string | null>(null);
+    const [savingAsNew, setSavingAsNew] = useState(false);
+    const [recoveryFailed, setRecoveryFailed] = useState(false);
 
     // トースト
     const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -229,6 +232,8 @@ const StickyNote = memo(function StickyNote() {
         setContent,
         setRawFrontmatter,
         hydrateLoadedContent,
+        recoveryBody,
+        saveAsNewNote,
         pathRef: noteFilePathRef
     } = useNoteFile({
         path: urlPath,
@@ -2779,9 +2784,29 @@ const StickyNote = memo(function StickyNote() {
 
             {/* 自動保存失敗トースト */}
             <SaveErrorToast
-                isVisible={showSaveError}
-                onDismiss={() => setShowSaveError(false)}
+                isVisible={showSaveError || (!!recoveryBody && recoveryBody !== dismissedRecoveryBody)}
+                onDismiss={() => {
+                    setShowSaveError(false);
+                    setDismissedRecoveryBody(recoveryBody);
+                }}
                 language={language}
+                savingAsNew={savingAsNew}
+                recoveryFailed={recoveryFailed}
+                onSaveAsNew={recoveryBody ? async () => {
+                    setSavingAsNew(true);
+                    setRecoveryFailed(false);
+                    try {
+                        if (await saveAsNewNote()) {
+                            setShowSaveError(false);
+                            setToastMessage(language === 'en' ? 'Saved as a new note.' : '新しい付箋として保存しました。');
+                            setTimeout(() => setToastMessage(null), 3000);
+                        }
+                    } catch {
+                        setRecoveryFailed(true);
+                    } finally {
+                        setSavingAsNew(false);
+                    }
+                } : undefined}
             />
 
             {/* iPhone送信トースト */}

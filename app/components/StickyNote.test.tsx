@@ -861,8 +861,38 @@ describe('StickyNote Component', () => {
         // SaveErrorToast が表示されることを確認
         expect(screen.getByRole('alert')).toBeTruthy();
         expect(screen.getByText(/自動保存に失敗しました/)).toBeTruthy();
+        expect(screen.queryByRole('button', { name: '新しい付箋として保存' })).toBeNull();
 
         vi.useRealTimers();
+    });
+
+    it('製品の保存復旧では元の付箋が読めないときだけ未保存の本文を新しい付箋に保存できる', async () => {
+        mockInvoke.mockImplementation(async (cmd, args) => {
+            if (cmd === 'fusen_read_note') {
+                return {
+                    meta: { path: 'd:/test/note.md', width: 200, height: 200 },
+                    body: '---\ntags: []\n---\nTest Content',
+                };
+            }
+            if (cmd === 'fusen_save_note') {
+                if (args?.body === 'Unsaved text') {
+                    throw '保存対象が移動・削除されたか読み直せないため、古い名前での再作成を止めました';
+                }
+                return args?.path;
+            }
+            if (cmd === 'fusen_save_recovered_note') return 'd:/test/recovered.md';
+            if (cmd === 'fusen_get_all_tags') return [];
+            return null;
+        });
+        render(<StickyNote />);
+        await waitFor(() => expect(screen.getAllByText('Test Content').length).toBeGreaterThan(0));
+        fireEvent.doubleClick(screen.getAllByText('Test Content')[0]);
+        const editor = await screen.findByTestId('rich-text-editor');
+        fireEvent.change(editor, { target: { value: 'Unsaved text' } });
+        fireEvent.keyDown(editor, { key: 'Escape', code: 'Escape' });
+        fireEvent.click(await screen.findByRole('button', { name: '新しい付箋として保存' }));
+        expect(mockInvoke).toHaveBeenCalledWith('fusen_save_recovered_note', { body: 'Unsaved text' });
+        expect(await screen.findByText('新しい付箋として保存しました。')).toBeTruthy();
     });
 
     it('Feature: Link Display (URLs and File Paths)', async () => {

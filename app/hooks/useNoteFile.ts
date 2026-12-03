@@ -16,6 +16,8 @@ import { trackLocalUsage, trackLocalUsageOnce } from '@/app/utils/localUsageFeat
 import { splitFrontMatter, updateFrontmatterValue, removeFrontmatterKey } from '@/app/utils/splitFrontMatter';
 import { pathsEqual } from '@/app/utils/pathUtils';
 
+const ORIGINAL_NOTE_UNREADABLE = '古い名前での再作成を止めました';
+
 export type UseNoteFileOptions = {
     path: string | null;
     isNew: boolean;
@@ -31,6 +33,8 @@ export type UseNoteFileReturn = {
     rawFrontmatter: string;
     loading: boolean;
     savePending: boolean;
+    recoveryBody: string | null;
+    saveAsNewNote: () => Promise<boolean>;
 
     loadNote: (forceReload?: boolean) => Promise<string>;
     saveNoteContent: (body: string, frontmatter: string, allowRename: boolean) => Promise<boolean>;
@@ -51,6 +55,9 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
     // 既存ノートは最初からロード中扱い（pool window で一瞬空エディタが映るのを防ぐ）
     const [loading, setLoading] = useState<boolean>(!!path && !isNew);
     const [savePending, setSavePending] = useState(false);
+    const [failedSave, setFailedSave] = useState<{ path: string; body: string } | null>(null);
+    const recoveredBodyRef = useRef<{ path: string; body: string } | null>(null);
+    const recoveringRef = useRef(false);
 
     const isRenamingRef = useRef(false);
     // loadNote が content に依存しないように ref で現在値を保持
@@ -263,9 +270,17 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
             console.log('[DBG:saveNoteContent] END saved ok body=', JSON.stringify(body.slice(0, 50)));
             loadedPathRef.current = newPath;
             loadFailedPathRef.current = null;
+            setFailedSave(previous => previous?.path === currentPath ? null : previous);
             return true;
         } catch (e) {
             console.error('[useNoteFile] Failed to save note:', e);
+            if (String(e).includes(ORIGINAL_NOTE_UNREADABLE) && body.trim()) {
+                const recovered = recoveredBodyRef.current;
+                if (recovered?.path !== currentPath || recovered.body !== body) {
+                    setFailedSave({ path: currentPath, body });
+                }
+                return false;
+            }
             throw e;
         }
     }, [onPathChange]);
@@ -276,6 +291,22 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
         saveQueueRef.current = task.then(() => undefined, () => undefined);
         return task;
     }, [performSaveNoteContent]);
+
+    const recoveryBody = failedSave?.path === path ? failedSave?.body ?? null : null;
+    const saveAsNewNote = async () => {
+        if (!failedSave || failedSave.path !== pathRef.current || recoveringRef.current) return false;
+        recoveringRef.current = true;
+        try {
+            await invoke('fusen_save_recovered_note', { body: failedSave.body });
+            recoveredBodyRef.current = failedSave;
+            setFailedSave(previous =>
+                previous?.path === failedSave.path && previous.body === failedSave.body ? null : previous,
+            );
+            return true;
+        } finally {
+            recoveringRef.current = false;
+        }
+    };
 
     /**
      * フロントマターの値を更新する
@@ -365,6 +396,8 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
         rawFrontmatter,
         loading,
         savePending,
+        recoveryBody,
+        saveAsNewNote,
         loadNote,
         saveNoteContent,
         updateFrontmatter,

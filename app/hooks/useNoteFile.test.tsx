@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNoteFile } from './useNoteFile';
+import { invoke } from '@tauri-apps/api/core';
 import { trackLocalUsage } from '@/app/utils/localUsageFeatures';
 const { save, read } = vi.hoisted(() => ({save:vi.fn(),read:vi.fn()}));
 vi.mock('@/app/api/notes',()=>({readNote:read,saveNote:save}));
@@ -10,6 +11,26 @@ vi.mock('@/app/utils/localUsageFeatures',()=>({trackLocalUsage:vi.fn(),trackLoca
 beforeEach(()=>{save.mockReset();read.mockReset();vi.mocked(trackLocalUsage).mockClear();vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(console,'error').mockImplementation(()=>{});});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
 describe('save completion for feature usage',()=>{
+  it('offers recovery for an unreadable original and keeps the failed text until the new note is saved', async () => {
+    vi.mocked(invoke).mockReset();
+    const { result } = renderHook(() => useNoteFile({ path: 'C:/notes/a.md', isNew: true }));
+    save.mockRejectedValue('保存対象が移動・削除されたか読み直せないため、古い名前での再作成を止めました');
+    await act(async () => {
+      expect(await result.current.saveNoteContent('未保存の入力', '---\n---', false)).toBe(false);
+    });
+    expect(result.current.recoveryBody).toBe('未保存の入力');
+    vi.mocked(invoke).mockRejectedValueOnce('保存先が読み取り専用');
+    await act(async () => {
+      await expect(result.current.saveAsNewNote()).rejects.toBe('保存先が読み取り専用');
+    });
+    expect(result.current.recoveryBody).toBe('未保存の入力');
+    vi.mocked(invoke).mockResolvedValueOnce('C:/notes/new.md');
+    await act(async () => {
+      expect(await result.current.saveAsNewNote()).toBe(true);
+    });
+    expect(invoke).toHaveBeenLastCalledWith('fusen_save_recovered_note', { body: '未保存の入力' });
+    expect(result.current.recoveryBody).toBeNull();
+  });
   it('returns false without writing when an existing note has not loaded',async()=>{
     const {result}=renderHook(()=>useNoteFile({path:'C:/notes/a.md',isNew:false}));
     let saved: boolean | undefined;

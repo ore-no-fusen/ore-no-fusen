@@ -77,6 +77,7 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |本文・名前・属性の保存|名前/本文解析（関連関数で絞る）|[logic.rs](../src-tauri/src/logic.rs) 内の該当テスト|
 |本文・名前・属性の保存|設定値の保存|[settings-store.test.ts](../lib/settings-store.test.ts)|
 |本文・名前・属性の保存|画面の保存呼出と成功時の利用記録|[useNoteFile.test.tsx](../app/hooks/useNoteFile.test.tsx)|
+|本文・名前・属性の保存|読み直せない付箋の本文を別の付箋に保存|[useNoteFile.test.tsx](../app/hooks/useNoteFile.test.tsx) の復旧試験、[StickyNote.test.tsx](../app/components/StickyNote.test.tsx) の「製品の保存復旧」と一般保存失敗、[lib.rs](../src-tauri/src/lib.rs) の `recovered_note_preserves_moved_original_and_writes_to_base_folder`|
 |削除・保管・復元|削除履歴（関連関数）|[trash_history.rs](../src-tauri/src/trash_history.rs) 内の該当テスト|
 |削除・保管・復元|90日整理（関連関数）|[trash_cleanup.rs](../src-tauri/src/trash_cleanup.rs) 内の該当テスト|
 |削除・保管・復元|保管から戻す|[archiveRestore.test.ts](../app/utils/archiveRestore.test.ts)|

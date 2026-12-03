@@ -1066,6 +1066,36 @@ fn fusen_create_note(
     do_create_note(&state, &folder_path, &context)
 }
 
+fn save_recovered_note(state: &Mutex<AppState>, body: &str) -> Result<String, String> {
+    if body.trim().is_empty() {
+        return Err("保存する本文がありません".into());
+    }
+    let mut app_state = state.lock().unwrap_or_else(|p| p.into_inner());
+    let folder = app_state
+        .base_path
+        .as_deref()
+        .ok_or("付箋の保存先が設定されていません")?;
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let next_seq = storage::get_next_seq(folder);
+    let data = logic::build_create_note_data(folder, "復旧した付箋", next_seq, &today);
+    let content = format!("{}\n\n{}", data.frontmatter, body);
+    storage::write_note_if_absent(&data.path_str, &content)?;
+    logic::apply_add_note(&mut app_state, data.meta);
+    Ok(data.path_str)
+}
+
+#[tauri::command]
+fn fusen_save_recovered_note(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    body: String,
+) -> Result<String, String> {
+    let path = save_recovered_note(&state, &body)?;
+    let _ = app.emit("fusen:storage_changed", &path);
+    let _ = app.emit("fusen:open_note", serde_json::json!({ "path": &path }));
+    Ok(path)
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct IphoneNoteCreateResult {
@@ -6556,6 +6586,7 @@ pub fn run() {
             fusen_register_crystal_arrange_window,
             fusen_read_note,
             fusen_create_note,
+            fusen_save_recovered_note,
             fusen_has_iphone_note,
             fusen_find_iphone_origin,
             fusen_apply_iphone_return,
@@ -7281,6 +7312,26 @@ mod pool_tests {
             n1.meta.path, n2.meta.path,
             "連番が衝突してはいけない（Mutex 排他の効果）"
         );
+    }
+
+    #[test]
+    fn recovered_note_preserves_moved_original_and_writes_to_base_folder() {
+        let vault = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let old_path = vault.path().join("old.md");
+        let moved_path = outside.path().join("moved.md");
+        std::fs::write(&old_path, "original").unwrap();
+        std::fs::rename(&old_path, &moved_path).unwrap();
+        let state = Mutex::new(AppState {
+            base_path: Some(vault.path().to_string_lossy().into_owned()),
+            ..AppState::default()
+        });
+        assert!(save_recovered_note(&state, " ").is_err());
+        let path = save_recovered_note(&state, "unsaved input\n").unwrap();
+        assert_eq!(Path::new(&path).parent(), Some(vault.path()));
+        assert!(std::fs::read_to_string(path).unwrap().ends_with("\n\nunsaved input\n"));
+        assert!(!old_path.exists());
+        assert_eq!(std::fs::read_to_string(moved_path).unwrap(), "original");
     }
 
     #[test]
