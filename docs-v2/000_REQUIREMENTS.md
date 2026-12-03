@@ -12,7 +12,7 @@ outline: deep
 </p>
 
 <p class="version-info">
-v2.22 | 2026-11-15 | USDM (Universal Specification Describing Manner)
+v2.23 | 2026-12-04 | USDM (Universal Specification Describing Manner)
 </p>
 
 ---

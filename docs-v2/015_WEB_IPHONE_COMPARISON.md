@@ -71,8 +71,8 @@ pageClass: feature-comparison-page
 .feature-comparison-page .comparison-direction caption { caption-side: top; text-align: left; font-size: 12px; color: #52606d; margin-bottom: 7px; }
 .feature-comparison-page .vp-doc .comparison-direction th,
 .feature-comparison-page .vp-doc .comparison-direction td { min-width: 0 !important; max-width: none !important; padding: 6px 7px !important; white-space: normal !important; text-align: center !important; overflow-wrap: anywhere; }
-.feature-comparison-page .vp-doc .comparison-direction th:first-child,
-.feature-comparison-page .vp-doc .comparison-direction td:first-child { width: 50% !important; text-align: left !important; }
+.feature-comparison-page .vp-doc .comparison-direction th:nth-child(2),
+.feature-comparison-page .vp-doc .comparison-direction td:nth-child(2) { width: 50% !important; text-align: left !important; }
 .feature-comparison-page .vp-doc .comparison-direction .comparison-group th { width: auto !important; background: #f0f3f6; color: #334155; font-size: 13px; }
 .feature-comparison-page .comparison-condition { font-size: 12px; line-height: 1.7; margin: 10px 0 0; }
 .feature-comparison-page .comparison-basis { font-size: 13px; margin-top: 18px; }

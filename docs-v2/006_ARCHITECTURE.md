@@ -12,7 +12,7 @@ outline: deep
 </p>
 
 <p class="version-info">
-設計書 v1.10 / 2026-10-08
+設計書 v1.13 / 2026-12-04
 </p>
 
 ---

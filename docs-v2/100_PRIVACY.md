@@ -12,7 +12,7 @@ outline: deep
 </p>
 
 <p class="version-info">
-プライバシーポリシー v1.18 / 2026-10-25
+プライバシーポリシー v1.19 / 2026-12-04
 </p>
 
 ---
@@ -191,14 +191,17 @@ Vercel には、ユーザーの既存付箋本文や添付画像・添付動画�
 
 | No | サービス | 用途 |
 |:---|:---|:---|
-| 1 | Google Drive API | ユーザー自身の Drive への同期ファイル保存 |
+| 1 | Google Drive API | ユーザー自身の Drive で、iPhone 連携や Web共有のファイルを保存・取得 |
 | 2 | Google OAuth | Google Drive 連携の認可 |
-| 3 | Vercel | iPhone PWA 配信、OAuth トークン交換、掲示板 API |
-| 4 | Firebase / Firestore | 設定画面内の 1 対 1 掲示板の会話本文、開発者返信、既読状態の保存 |
+| 3 | Vercel | iPhone PWA・Web共有の配信、OAuth トークン交換、問い合わせ API |
+| 4 | Firebase / Firestore | 問い合わせの会話・既読状態、会員番号と運用に必要な記録の保存 |
 | 5 | Discord Webhook / Discord Bot | ユーザーが送信したフィードバックの開発者通知、開発者返信の取り込み |
-| 6 | Apple Push Notification Service / Push サービス | iPhone への Web Push 通知 |
+| 6 | Apple Push Notification Service（APNs）／Firebase Cloud Messaging（FCM） | 対応端末への Web Push 通知 |
 | 7 | Google Analytics 4 | 明示的に同意した PC 版ユーザーの匿名利用状況の集計 |
 | 8 | Microsoft Partner Center | Store の入手、インストール、利用状況、正常性の集計 |
+| 9 | Cloudflare Workers | Discord の返信を取得する Vercel API を定期起動する |
+| 10 | 非公開 Vercel Blob | 問い合わせでユーザーが添付した画像を保管する |
+| 11 | Sentry | アプリ・Webサービスのエラー検知と障害調査 |
 
 ---
 
@@ -317,4 +320,4 @@ Google Drive 全体を自由に読む設計ではありません。
 | 17 | 1.16 | 26-10-08 | iPhoneから送る汎用添付ファイルfusen_file_*のDrive一時中継と取り扱いを追加。 |
 | 18 | 1.17 | 26-10-13 | 同意済み会員の週別・日別機能利用履歴をFirestoreへ保存する新計測スキーマ、未選択と拒否の区別、同意撤回時の履歴削除を明記。 |
 | 19 | 1.18 | 26-10-25 | 利用情報送信の共通設定とランダム分析IDによるGA4送信の説明を現行実装へ整合。収集項目や同意条件を追加する変更ではありません。 |
-| 20 | 1.19 | 26-12-04 | 文書番号を100から503へ変更。本文の設計書参照を新番号に整合。 |
+| 20 | 1.19 | 26-12-04 | 文書番号を100から503へ変更。表5-1に Cloudflare Workers、非公開 Vercel Blob、Sentry の用途を追記し、利用規約の一覧と整合。 |

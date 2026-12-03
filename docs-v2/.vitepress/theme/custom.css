@@ -41,8 +41,7 @@
 .vp-doc table {
   width: 100%;
 }
-.vp-doc table th:first-child,
-.vp-doc table td:first-child {
+.vp-doc table :is(th, td)[data-row-no] {
   width: 28px !important;
   min-width: 28px !important;
   max-width: 28px !important;
@@ -76,8 +75,24 @@
 }
 
 /* テーブルのヘッダーセルは折り返さない */
-.vp-doc table th {
-  white-space: nowrap;
+.design-table-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+.vp-doc .design-table-scroll > table {
+  display: table;
+  margin-block: 8px;
+  overflow: visible;
+}
+.vp-doc table[data-design-table] :is(th, td):not([data-row-no]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.vp-doc table[data-design-table] :is(th, td):not([data-row-no]) code {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Mermaid内のテキストがバウンディングボックスからはみ出して文字切れするのを防ぎ、文字サイズを統一する */
@@ -276,15 +291,12 @@
 /* 階層番号を切らず、実際の文書内の表を4列で表示する */
 .test-traceability-list table{display:table!important;table-layout:fixed;width:100%;font-size:14px}
 .vp-doc .test-traceability-list table th,.vp-doc .test-traceability-list table td{padding:8px!important;vertical-align:top;overflow-wrap:anywhere}
-.vp-doc .test-traceability-list table th:nth-child(1),.vp-doc .test-traceability-list table td:nth-child(1){width:105px!important;min-width:105px!important;max-width:105px!important;white-space:nowrap}
-.vp-doc .test-traceability-list table th:nth-child(2),.vp-doc .test-traceability-list table td:nth-child(2){width:70px!important;white-space:nowrap}
 .vp-doc .test-traceability-list table th:nth-child(3),.vp-doc .test-traceability-list table td:nth-child(3){width:30%!important}
 .test-traceability-list strong{color:var(--vp-c-danger-1)}
-@media(max-width:767px){.test-traceability-list table{display:block!important;overflow-x:auto}.vp-doc .test-traceability-list table th:nth-child(3),.vp-doc .test-traceability-list table td:nth-child(3){min-width:210px}.vp-doc .test-traceability-list table th:nth-child(4),.vp-doc .test-traceability-list table td:nth-child(4){min-width:330px}}
 
 /* 保管タグの表は番号ではなく操作名を表示する。 */
-.vp-doc .tag-archive-policy-table table th:first-child,
-.vp-doc .tag-archive-policy-table table td:first-child {
+.vp-doc .tag-archive-policy-table table th:nth-child(2),
+.vp-doc .tag-archive-policy-table table td:nth-child(2) {
   width: 175px !important; min-width: 175px !important; max-width: 175px !important;
   white-space: normal !important; text-align: left !important;
 }
@@ -299,7 +311,7 @@
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.pc-operations-page .vp-doc table :is(th, td):first-child {
+.pc-operations-page .vp-doc table :is(th, td):nth-child(2) {
   width: 34% !important;
   min-width: 0 !important;
   max-width: none !important;
@@ -322,5 +334,5 @@
 @media (max-width: 520px) {
   .pc-design-roles { grid-template-columns: 1fr; }
   .pc-operations-page .vp-doc table :is(th, td) { padding: 6px; }
-  .pc-operations-page .vp-doc table :is(th, td):first-child { padding-inline: 6px !important; }
+  .pc-operations-page .vp-doc table :is(th, td):nth-child(2) { padding-inline: 6px !important; }
 }

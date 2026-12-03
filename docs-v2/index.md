@@ -129,14 +129,14 @@ import DesignContents from './.vitepress/DesignContents.vue'
       </div>
     </div>
     <div class="toc-list">
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#thesis">Thesis</a></div>
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#problem">Problem</a></div>
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#current-evidence">Current Evidence</a></div>
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#system-model">System Model</a></div>
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#ai-phone-direction">AI Phone Direction</a></div>
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#ai-partner-search">AI Partner Search</a></div>
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#ai%E3%82%A8%E3%83%BC%E3%82%B7%E3%82%99%E3%82%A7%E3%83%B3%E3%83%88%E6%99%82%E4%BB%A3%E3%81%AE-intention-layer">AIエージェント時代の Intention Layer</a></div>
-      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#%E6%94%B9%E7%89%88%E5%B1%A5%E6%AD%B4">改版履歴</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#thesis">1. 中心となる主張（Thesis）</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#problem">2. 解決したい問題（Problem）</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#current-evidence">3. 現時点の根拠（Current Evidence）</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#system-model">4. システムの考え方（System Model）</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#ai-phone-direction">5. AIスマートフォンの方向性（AI Phone Direction）</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#ai-partner-search">6. AI時代の協力相手を探す（AI Partner Search）</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#ai%E3%82%A8%E3%83%BC%E3%82%B7%E3%82%99%E3%82%A7%E3%83%B3%E3%83%88%E6%99%82%E4%BB%A3%E3%81%AE-intention-layer">7. AIエージェント時代の Intention Layer</a></div>
+      <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#%E6%94%B9%E7%89%88%E5%B1%A5%E6%AD%B4">8. 改版履歴</a></div>
     </div>
   </div>
 

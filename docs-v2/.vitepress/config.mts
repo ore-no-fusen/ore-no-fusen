@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitepress'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 import { designNavigation } from './design-navigation.mjs'
+import { designTables } from './design-tables.mjs'
 import { htmlBaseLinks } from './html-links.mjs'
 
 const docsBase = '/ore-no-fusen/'
@@ -13,6 +14,7 @@ export default withMermaid(defineConfig({
   markdown: {
     config(md) {
       md.use(htmlBaseLinks, docsBase)
+      md.use(designTables)
     }
   },
   head: [

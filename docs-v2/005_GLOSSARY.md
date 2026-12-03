@@ -12,7 +12,7 @@ outline: deep
 </p>
 
 <p class="version-info">
-v1.1 / 2026-05-06
+v1.5 / 2026-12-04
 </p>
 
 ---

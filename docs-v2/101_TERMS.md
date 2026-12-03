@@ -12,7 +12,7 @@ outline: deep
 </p>
 
 <p class="version-info">
-利用規約 v1.1 / 2026-05-06
+利用規約 v1.3 / 2026-12-04
 </p>
 
 ---
@@ -83,12 +83,19 @@ iPhone 連携を利用する場合、PC と iPhone の間の中継データが�
 
 | No | サービス | 用途 |
 |:---|:---|:---|
-| 1 | Google Drive API | iPhone 連携用ファイルの保存・取得 |
+| 1 | Google Drive API | ユーザー自身の Drive で、iPhone 連携や Web共有のファイルを保存・取得 |
 | 2 | Google OAuth | Google Drive 連携の認可 |
-| 3 | Vercel | iPhone PWA 配信および OAuth トークン交換 |
-| 4 | Apple Push Notification Service / Push サービス | iPhone への通知 |
+| 3 | Vercel | iPhone PWA・Web共有の配信、OAuth トークン交換、問い合わせ API |
+| 4 | Apple Push Notification Service（APNs）／Firebase Cloud Messaging（FCM） | 対応端末への Web Push 通知 |
+| 5 | Cloudflare Workers | 問い合わせへの Discord 返信を取り込む処理の定期起動 |
+| 6 | Discord | 開発者への問い合わせ通知と、開発者からの返信 |
+| 7 | Firebase / Firestore | 問い合わせの会話・既読状態、会員番号と運用に必要な記録の保存 |
+| 8 | 非公開 Vercel Blob | 問い合わせでユーザーが添付した画像の保管 |
+| 9 | Google Analytics 4 | PC版で明示的に同意したユーザーの利用状況の集計 |
+| 10 | Microsoft Partner Center | Microsoft Store による入手・インストール・正常性等の集計 |
+| 11 | Sentry | アプリ・Webサービスのエラー検知と障害調査 |
 
-外部サービスの停止、仕様変更、障害により、本アプリの一部機能が利用できなくなる場合があります。
+外部サービスの停止、仕様変更、障害により、本アプリの一部機能が利用できなくなる場合があります。データの取り扱いは[503 プライバシーポリシー](./100_PRIVACY)を参照してください。
 
 ---
 
@@ -135,4 +142,4 @@ iPhone 連携を利用する場合、PC と iPhone の間の中継データが�
 | 1 | 1.0 | 26-05-05 | 新規作成。利用条件、Google Drive 連携、データ管理、外部サービス利用を整理。 |
 | 2 | 1.1 | 26-05-06 | 4 Google Drive 連携、6 外部サービス、11 変更履歴を修正。ユーザー向けの注意として、Google Drive の `ore-no-fusen` フォルダを第三者に共有・公開しないことを追記し、外部サービス表と変更履歴表に表名・No を追加。 |
 | 3 | 1.2 | 26-05-25 | iPhone 連携で添付動画を扱うため、Google Drive の `ore-no-fusen` フォルダと Vercel 非保存対象に添付動画を追記。 |
-| 4 | 1.3 | 26-12-04 | 文書番号を101から504へ変更。本文の設計書参照を新番号に整合。 |
+| 4 | 1.3 | 26-12-04 | 文書番号を101から504へ変更。表6-1に Cloudflare Workers、Discord、Firestore など、問い合わせ・運用で利用する外部サービスを追記。 |

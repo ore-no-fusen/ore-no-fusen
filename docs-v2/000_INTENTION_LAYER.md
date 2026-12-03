@@ -12,10 +12,10 @@ AIエージェント時代の上位思想・プロダクト定義
 </p>
 
 <p class="version-info">
-思想文書 v1.1 / 2026-06-06
+思想文書 v1.2 / 2026-12-04
 </p>
 
-## Thesis
+## 1. 中心となる主張（Thesis） {#thesis}
 
 Ore-no-Fusen is not just a sticky note app.
 
@@ -33,7 +33,7 @@ This loop is the product.
 
 The sticky note is the interface.
 
-## Problem
+## 2. 解決したい問題（Problem） {#problem}
 
 AI agents are becoming powerful, but human intention is still fragile.
 
@@ -45,7 +45,7 @@ Ore-no-Fusen is designed around this gap.
 
 It is a small personal system that helps the user keep intent before asking AI, before contacting a developer, before moving from PC to phone, and before returning from phone to PC.
 
-## Current Evidence
+## 3. 現時点の根拠（Current Evidence） {#current-evidence}
 
 The current implementation already follows this direction.
 
@@ -64,7 +64,7 @@ These are not separate features. They are one loop.
 
 Every future feature should be evaluated by whether it strengthens this loop without taking control away from the user.
 
-## System Model
+## 4. システムの考え方（System Model） {#system-model}
 
 Ore-no-Fusen is local-first.
 
@@ -80,7 +80,7 @@ Errors should be prevented when the app can reasonably detect them.
 
 When an error still happens, the app must tell the user what to do next in plain words. A message that only names an internal file or API is not enough.
 
-## AI Phone Direction
+## 5. AIスマートフォンの方向性（AI Phone Direction） {#ai-phone-direction}
 
 The iPhone integration is not merely a mobile viewer.
 
@@ -92,7 +92,7 @@ This matters because AI work will not live in one screen. A human may notice som
 
 The app should feel like a quiet partner that keeps the user's intent in reach.
 
-## AI Partner Search
+## 6. AI時代の協力相手を探す（AI Partner Search） {#ai-partner-search}
 
 This document was written in English first because the idea is not only local.
 
@@ -130,7 +130,7 @@ The product voice is simple:
 
 Maybe it can be done. Put it on a note. Who knows.
 
-## AIエージェント時代の Intention Layer
+## 7. AIエージェント時代の Intention Layer {#aiエージェント時代の-intention-layer}
 
 俺の付箋は、単なる付箋アプリではない。
 
@@ -188,15 +188,15 @@ AI時代のほとんどの仕事は、小さな意図から始まる。ひとこ
 
 ---
 
-## 改版履歴
+## 8. 改版履歴 {#改版履歴}
 
 <div class="history-table">
-<p class="table-caption">表 7-1　改版履歴</p>
+<p class="table-caption">表 8-1　改版履歴</p>
 
 | No | 版 | 日付 | 内容 |
 |:---|:---|:---|:---|
 | 1 | 1.0 | 26-06-06 | 000-I Intention Layer を実体文書として新設。AIエージェント時代の「意図の置き場」としての上位思想、loop、設計原則を定義。 |
 | 2 | 1.1 | 26-06-06 | 英語の思想文を主文として復元し、日本語訳を追加。AI時代のパートナー探しとしての役割を明記。 |
-| 3 | 1.2 | 26-12-04 | 文書番号を000-Iから101へ変更。本文の設計書参照を新番号に整合。 |
+| 3 | 1.2 | 26-12-04 | 文書番号を000-Iから101へ変更。本文参照を整え、目次と本文の節に番号と日本語見出しを付けた。 |
 
 </div>

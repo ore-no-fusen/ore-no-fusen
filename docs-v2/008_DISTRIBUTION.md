@@ -12,7 +12,7 @@ Microsoft Store向けMSIXを唯一の正式配布形式とし、既存MSI・NSIS
 </p>
 
 <p class="version-info">
-配布設計 v2.9 / 2026-11-14
+配布設計 v2.10 / 2026-12-04
 </p>
 
 ---
