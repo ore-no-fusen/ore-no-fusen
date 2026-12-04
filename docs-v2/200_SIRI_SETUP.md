@@ -7,6 +7,10 @@ outline: deep
 
 # 📣 304 Siri から PC に付箋を送る
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/304.webp" alt="出先でSiriに話したメモがWindowsに付箋として届く" width="1400" height="565">
+</figure>
+
 <p class="lead-text">
 iPhone の Siri に話しかけるだけで、PC の俺の付箋に新しい付箋を立ち上げる手順です。実験的な先行機能のため、ご利用は自己責任でお願いします。
 </p>

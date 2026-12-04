@@ -7,6 +7,10 @@ outline: deep
 
 # 504 利用規約
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/504.webp" alt="利用者が読む規約の主な項目。利用条件、外部サービス、データ管理と免責" width="1400" height="946">
+</figure>
+
 <p class="lead-text">
 俺の付箋の利用条件、免責事項、Google Drive 連携の扱いについて説明します。
 </p>

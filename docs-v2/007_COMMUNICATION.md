@@ -7,6 +7,10 @@ outline: deep
 
 # 404 コミュニケーション設計
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/404.webp" alt="Windowsからの問い合わせにDiscordで返信し、Windowsで返信を見る" width="1400" height="526">
+</figure>
+
 <p class="lead-text">
 ユーザーと開発者が、連絡先を交換せずに 1 対 1 の掲示板としてやりとりするための UI とデータフローを定義します。
 </p>

@@ -7,6 +7,10 @@ outline: deep
 
 # 📱 301 クラウド同期・iPhone設計
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/301.webp" alt="WindowsとiPhone PWAで付箋を送受信する" width="1400" height="763">
+</figure>
+
 <p class="lead-text">
 画面構成・Service Worker・データ構造・データフロー
 </p>

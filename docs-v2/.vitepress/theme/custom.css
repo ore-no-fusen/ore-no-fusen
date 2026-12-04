@@ -336,3 +336,24 @@
   .pc-operations-page .vp-doc table :is(th, td) { padding: 6px; }
   .pc-operations-page .vp-doc table :is(th, td):nth-child(2) { padding-inline: 6px !important; }
 }
+
+/* Design document opening illustrations */
+.vp-doc .chapter-opener {
+  max-width: 720px;
+  margin: 24px auto;
+}
+
+.vp-doc .chapter-opener img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 580px;
+  height: auto;
+  margin-inline: auto;
+}
+
+.vp-doc .chapter-opener figcaption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 0.875rem;
+}

@@ -7,6 +7,10 @@ outline: deep
 
 # 503 プライバシーポリシー
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/503.webp" alt="付箋の保管、ユーザーが送る問い合わせ、同意した場合の利用状況の集計" width="1400" height="619">
+</figure>
+
 <p class="lead-text">
 俺の付箋におけるデータの取り扱い、Google Drive 連携、ログ、問い合わせについて説明します。
 </p>

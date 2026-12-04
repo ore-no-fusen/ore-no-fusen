@@ -6,6 +6,10 @@ pageClass: feature-traceability-page
 
 # 103 俺の付箋 機能ツリー（マスターツリー）
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/103.webp" alt="3つの価値からそれぞれの要求・機能・テストへ枝分かれする機能ツリー" width="1400" height="895">
+</figure>
+
 ## 位置づけと更新ルール
 
 > **この文書はマスター（正本）である。** 「俺の付箋」の全機能を、コンセプト→要求→実現案→実画面→モジュール→テストの1本のツリーに整理したもの。設計書（docs-v2）・テスト・LP・プログラムは、すべてこのツリーを元にする。

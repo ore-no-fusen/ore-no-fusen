@@ -9,7 +9,9 @@ aside: false
 
 > 設計案。ブラウザ送信機能は実装前。
 
-![出先のiPadで作ったPDFをSafariから送り、帰宅後にWindowsの付箋から開く3コマ漫画](/screens/web-file-send/web-file-send-comic.png)
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/303.webp" alt="出先のiPadからPDFを送り、帰宅後にWindowsの付箋から開く" width="1400" height="781">
+</figure>
 
 <a id="concept"></a>
 

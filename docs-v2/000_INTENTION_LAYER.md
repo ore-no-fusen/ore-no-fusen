@@ -7,6 +7,10 @@ outline: deep
 
 # 101 Intention Layer
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/101.webp" alt="思いつきを付箋に残し、後で思い出して行動する3コマ" width="1400" height="534">
+</figure>
+
 <p class="lead-text">
 AIエージェント時代の上位思想・プロダクト定義
 </p>

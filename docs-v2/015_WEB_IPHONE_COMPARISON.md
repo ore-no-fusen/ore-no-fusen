@@ -6,6 +6,11 @@ pageClass: feature-comparison-page
 
 # 501 Web版とiPhone版の機能比較
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/501.webp" alt="往路と復路でWeb共有とiPhone PWAのテキスト・ファイル対応を比較する" width="1400" height="721">
+<figcaption>✓ 対応　△ 条件付き　× 未対応。WebからPCへのファイル送信は303の設計案です。</figcaption>
+</figure>
+
 **送れる＝相手側で見られる・使える。** 主な7項目を抜粋。
 
 ○ できる　△ 一部・条件付き　× 未対応

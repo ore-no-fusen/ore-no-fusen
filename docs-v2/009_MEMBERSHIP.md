@@ -7,6 +7,10 @@ outline: deep
 
 # 405 会員番号と機能利用分析
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/405.webp" alt="会員番号の発行と、同意した場合の利用情報を開発者ダッシュボードで確認する流れ" width="1400" height="492">
+</figure>
+
 承認日: 26-09-04。実装中。配信前に本書の実機確認を完了する。
 
 本書は、会員番号、利用情報の収集、お便りの配信、開発者ダッシュボードを定義する。

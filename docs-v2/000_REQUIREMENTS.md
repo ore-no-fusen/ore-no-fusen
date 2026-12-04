@@ -7,6 +7,10 @@ outline: deep
 
 # 📋 102 要求仕様 (Requirements)
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/102.webp" alt="すぐ書ける、強調できる、そこにあるの3つの製品価値" width="1400" height="621">
+</figure>
+
 <p class="lead-text">
 機能要件・非機能要件・USDM
 </p>

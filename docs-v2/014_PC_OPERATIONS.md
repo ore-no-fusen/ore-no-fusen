@@ -12,6 +12,10 @@ import { withBase } from 'vitepress'
 
 # 202 PC画面・機能割り当て設計
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/202.webp" alt="右クリック、ランチャー、トレイの3つの操作入口" width="1400" height="1278">
+</figure>
+
 <p class="version-info">設計案 v0.5 / 2026-12-04</p>
 
 **202は、[201 PCローカル・UI設計](./002_PC)の補足です。** 同じ付箋操作が右クリック・ランチャー・トレイにまたがるため、入口の配置と改善案を一か所で見比べられるようにしています。

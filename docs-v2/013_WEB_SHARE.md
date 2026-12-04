@@ -7,6 +7,10 @@ outline: deep
 
 # 302 クイックランチャー付箋 Web共有
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/302.webp" alt="ブラウザーで保存し、WindowsのランチャーでWebと同期を押して編集を反映する" width="1400" height="492">
+</figure>
+
 ## 1 目的・適用範囲
 
 本書は、Windowsのクイックランチャーに登録した付箋を、Google Drive経由でWebブラウザーから閲覧・編集する機能を定義する。既存iPhone受信機能とは別のWeb共有画面 `/shared` を対象とする。

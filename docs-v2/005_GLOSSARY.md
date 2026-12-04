@@ -7,6 +7,10 @@ outline: deep
 
 # 📖 502 用語集
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/502.webp" alt="登場人物、認証、通知、ブラウザー、データ形式の用語カード" width="1400" height="946">
+</figure>
+
 <p class="lead-text">
 専門用語・略語一覧。一般的な定義ではなく、俺の付箋で誰が何のために使うかを中心に説明します。
 </p>

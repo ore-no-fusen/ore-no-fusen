@@ -7,6 +7,10 @@ outline: deep
 
 # 🧪 402 テスト設計
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/402.webp" alt="3層のテスト戦略、変更時とリリース時の確認範囲、保存失敗時の入力保持例" width="1400" height="1044">
+</figure>
+
 [要求 → 機能 → ソースとテストの一覧（1.3）](#test-traceability)
 
 

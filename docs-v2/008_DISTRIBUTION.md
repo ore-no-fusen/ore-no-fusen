@@ -7,6 +7,10 @@ outline: deep
 
 # 403 配布設計（Microsoft Store MSIX）
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/403.webp" alt="開発者と運用担当からMicrosoft Storeを通じてWindowsの利用者へ配布する" width="1400" height="750">
+</figure>
+
 <p class="lead-text">
 Microsoft Store向けMSIXを唯一の正式配布形式とし、既存MSI・NSIS利用者を安全に移行する方式を定義します。
 </p>

@@ -7,6 +7,10 @@ outline: deep
 
 # 📐 401 4+1 Viewアーキテクチャ
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/401.webp" alt="買い物リストをPCとiPhoneで送り合うシナリオを論理・開発・プロセス・物理の4ビューで示す" width="1400" height="846">
+</figure>
+
 <p class="lead-text">
 4+1 View Model・システム全体俯瞰図
 </p>

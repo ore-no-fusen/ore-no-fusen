@@ -7,6 +7,10 @@ outline: deep
 
 # 🌍 104 システム全体像 (Overview)
 
+<figure class="chapter-opener">
+<img src="/screens/chapter-openers/104.webp" alt="利用者の付箋の受け渡しと、運用担当との問い合わせ・返信の2つの経路" width="1400" height="948">
+</figure>
+
 <p class="lead-text">
 付箋の送受信・Web共有・問い合わせを支える登場人物
 </p>
