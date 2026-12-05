@@ -105,7 +105,7 @@ pageClass: feature-traceability-page
   - 起動中のロゴ・進み具合の表示を一般⑧でオン/オフ。次回起動から反映、エラー/要設定は表示〔仕様：[設計書 201](./002_PC) 図2-4直下〕
 ### 要求1-2　画面上のもの・手元のものを、そのまま付箋にしたい
 
-- **WebからPCにファイルを送る（設計案・補助）**：出先で手元のファイルを選び、そのまま短いメモを添えられる。〔仕様案：[303 機能一覧 No.3](./016_WEB_FILE_SEND#functions)〕
+- **WebからPCにファイルを送る（実装・未配信・補助）**：出先で手元のファイルを選び、そのまま短いメモを添えられる。〔仕様：[303 機能一覧 No.3](./016_WEB_FILE_SEND#functions)〕
 
 要求テスト → [合格条件・担当ケース・不足](#req-1-2)
 
@@ -243,7 +243,7 @@ pageClass: feature-traceability-page
   - 動画の端末内コピーを付箋から再生。付箋削除でコピーも削除し、元動画とPC受信済み動画は保持。保存・送信は画面を開いている間に非同期処理〔仕様：[設計書 301](./003_IPHONE) §6.4／コード：WriteStep.tsx・indexeddb.ts・useBackgroundSend.ts〕
   - 実画面：iPhone PWA の write 画面／PC の受信確認ダイアログ
 - **Web共有**：クイックランチャー登録付箋を、自分の Google Drive 経由でブラウザから閲覧・本文編集・チェック切替・新規作成できる。同期は Windows 側の「Webと同期」を押したときだけの手動式で、競合・欠落・未確認の変更を自動で上書き・削除しない。共有の停止・再開、PCリンクとQRコードで同じ環境の共有画面を開く操作もある（Dev MSIXは検証Web、Store版は本番Web、判定不能時は開かない）〔仕様：[設計書 302](./013_WEB_SHARE) §2・§4／コード：lib.rs `fusen_sync_quick_launcher_to_web`・web_share_snapshot.rs ほか／app/shared〕
-- **WebからPCにファイルを送る（設計案）**：ブラウザで選んだファイルを母艦のWindowsで添付付き付箋として受け取る。〔仕様案：[303 WebからPCにファイルを送る](./016_WEB_FILE_SEND#concept)〕
+- **WebからPCにファイルを送る（実装・未配信）**：ブラウザで選んだファイルを母艦のWindowsで添付付き付箋として受け取る。〔仕様：[303 WebからPCにファイルを送る](./016_WEB_FILE_SEND#concept)〕
   - PCランチャーの手動順を同期しWebへ適用。複数PCは表示順のPCを選択、順序だけの異常では本文閲覧を維持〔仕様：[設計書 302](./013_WEB_SHARE) §4.0〕
   - 実画面：クイックランチャー「Webと同期」／ブラウザの共有画面 `/shared`
   - Web版とiPhone版の違いは [機能比較](015_WEB_IPHONE_COMPARISON.md) を参照。

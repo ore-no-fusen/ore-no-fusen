@@ -556,6 +556,14 @@ E2E テストはPlaywrightでブラウザー上の画面を操作する。PC側�
 
 自動テスト: `FileAttachmentSemantics.test.tsx`、`WriteStep.loss.test.tsx`、Rust `file_drop::tests`、既存PC受信・viewer・worker回帰。実行記録はCURRENT.mdと`my/file-drop/`に保存。iPhone実機試験はブラウザ確認と区別する。
 
+### WebからPCへファイルを送る（303）
+
+| No | 確認対象 | 自動テスト | 残る確認 |
+| --- | --- | --- | --- |
+| 1 | 送信先とOAuthの復帰 | ブラウザー試験（e2e/web-file-send.spec.ts）で母艦未確認時に送れないことと、OAuthのstate・復帰先を検証 | Googleの実認証とPCとWeb双方のDrive権限 |
+| 2 | PDF送信と再試行 | 同ブラウザー試験で応答喪失後に同じIDを使い、成功を確認することを検証 | iPad Safari、実Driveでの受信待ち登録・再試行 |
+| 3 | Windows受信 | Rustのweb_send::testsで宛先・サイズを検証し、再試行で保存済み添付を上書きしないことを確認 | 母艦停止からの受信、既存のiPhone送受信との実Driveでの並行、添付を付箋から開く操作 |
+
 ## 4 データロスト防止ゲート
 
 付箋アプリでは、ユーザーが入力した1文字を失うことが最重大障害である。

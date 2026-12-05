@@ -84,6 +84,7 @@ import { buildConversationTimeline, parseAnnouncementReply } from "@/app/utils/d
 import { DISCORD_AUTO_INGEST_STORAGE_KEY, DISCORD_INGEST_SECRET_STORAGE_KEY, DISCORD_INGEST_TARGET_STORAGE_KEY, getDiscordIngestApiBaseUrl, getDiscordIngestTarget, type DiscordIngestTarget } from "@/app/utils/discordReplyIngest"
 
 import { Button } from "@/components/ui/button"
+import WebSendSettings from "./web-send-settings"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
@@ -177,6 +178,8 @@ export default function SettingsPage({ onClose, defaultTab, iphoneDriveDisconnec
         switch (activeSection) {
             case "general":
                 return <GeneralSection settings={settings} onUpdate={updateSetting} t={t} />
+            case "web-send":
+                return <WebSendSettings english={settings.language === "en"} openDriveSettings={() => setActiveSection("iphone")} />
             case "hotkeys":
                 return <HotkeySection settings={settings} saveSettings={saveSettings} ui={ui} />
             case "crystal-format":
@@ -260,6 +263,12 @@ export default function SettingsPage({ onClose, defaultTab, iphoneDriveDisconnec
                         isActive={activeSection === "iphone"}
                         onClick={() => setActiveSection("iphone")}
                         badge={iphoneDriveDisconnected}
+                    />
+                    <SidebarItem
+                        icon={<FileText className="mr-3 h-4 w-4" />}
+                        label={settings.language === "en" ? "Send files from Web to PC" : "WebからPCにファイルを送る"}
+                        isActive={activeSection === "web-send"}
+                        onClick={() => setActiveSection("web-send")}
                     />
                     <SidebarItem
                         icon={<Keyboard className="mr-3 h-4 w-4" />}

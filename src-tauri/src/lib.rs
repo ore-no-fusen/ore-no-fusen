@@ -22,6 +22,7 @@ mod distribution;
 mod double_tap;
 mod favorite_storage;
 mod user_tags;
+mod web_send;
 mod file_drop; // Google Drive 連携
 mod gdrive;
 mod hotkey_manager;
@@ -6708,6 +6709,7 @@ pub fn run() {
             fusen_send_to_iphone,
             fusen_download_iphone_images,
             fusen_ack_iphone_note,
+            web_send::fusen_prepare_web_send,
         ])
         /* .on_menu_event(|app, event| {
              // handle_menu_event(app, &event);
@@ -6921,6 +6923,9 @@ pub fn run() {
                     loop {
                         interval.tick().await;
                         poll_iphone_note(&client, &app_handle).await;
+                        if let Err(error) = web_send::poll(&app_handle).await {
+                            logger::log_warn(&format!("[web send] poll failed: {error}"));
+                        }
                     }
                 });
             }

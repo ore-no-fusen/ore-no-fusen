@@ -8,7 +8,7 @@ pageClass: feature-comparison-page
 
 <figure class="chapter-opener">
 <img src="/screens/chapter-openers/501.webp" alt="往路と復路でWeb共有とiPhone PWAのテキスト・ファイル対応を比較する" width="1400" height="721">
-<figcaption>✓ 対応　△ 条件付き　× 未対応。WebからPCへのファイル送信は303の設計案です。</figcaption>
+<figcaption>✓ 対応　△ 条件付き　× 未対応。専用ページからのファイル送信は303を参照してください（実装・未配信）。</figcaption>
 </figure>
 
 **送れる＝相手側で見られる・使える。** 主な7項目を抜粋。
@@ -49,7 +49,7 @@ pageClass: feature-comparison-page
 <tr><td>ファイル</td><td>×</td><td>△</td></tr>
 </tbody></table>
 
-送信専用のブラウザ画面は[303 WebからPCにファイルを送る（設計案）](./016_WEB_FILE_SEND#screens)を参照します。
+送信専用のブラウザ画面は[303 WebからPCにファイルを送る（実装・未配信）](./016_WEB_FILE_SEND#screens)を参照します。
 <p class="comparison-condition">△ 静止画：受信済み画像の返送のみ<br>△ ファイル：対応アプリで開く</p>
 </section>
 </div>

@@ -54,6 +54,19 @@ import {
  * 副作用: 複数のカスタムフックが状態・副作用を管理（useAppInit, useAutoSave, useVisibilitySave, useNoteList 等）
  */
 export default function ViewerPage() {
+  const [showViewer, setShowViewer] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (/^web-send-[0-9a-f-]{36}$/.test(params.get('state') ?? '')) {
+      window.location.replace('/web-send' + window.location.search);
+    } else {
+      setShowViewer(true);
+    }
+  }, []);
+  return showViewer ? <Viewer /> : null;
+}
+
+function Viewer() {
   const [lang, setLang] = useState<Language>('ja');
   useEffect(() => {
     setLang(loadPwaLanguage(localStorage));

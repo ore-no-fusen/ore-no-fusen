@@ -34,7 +34,7 @@ pub fn collect(item: &serde_json::Value) -> Result<Vec<FileRef>, String> {
     Ok(files)
 }
 
-fn safe_name(original: &str) -> String {
+pub(crate) fn safe_name(original: &str) -> String {
     let leaf = original.rsplit(['/', '\\']).next().unwrap_or("file");
     let name: String = leaf
         .chars()

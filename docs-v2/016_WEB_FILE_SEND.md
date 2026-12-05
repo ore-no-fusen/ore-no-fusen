@@ -7,7 +7,7 @@ aside: false
 
 # 303 WebからPCにファイルを送る
 
-> 設計案。ブラウザ送信機能は実装前。
+> 実装ブランチの仕様。対応するWindowsアプリとWeb配信が必要です。iPad SafariとGoogle Driveを使った実機確認は未実施です。
 
 <figure class="chapter-opener">
 <img src="/screens/chapter-openers/303.webp" alt="出先のiPadからPDFを送り、帰宅後にWindowsの付箋から開く" width="1400" height="781">
@@ -69,9 +69,8 @@ sequenceDiagram
     Google-->>Web: 母艦と一致する登録情報
     Note over Web: 確認できたときだけ送信できる
     Note over Web: ファイルを選び、必要ならメモを添える
-    Web->>Google: 添付ファイルをアップロード
-    Web->>Google: Web送信専用の受信待ち項目を1件登録
-    Google-->>Web: キュー登録成功
+    Web->>Google: 添付本体とメモを合わせて1件登録
+    Google-->>Web: DriveのファイルIDで登録を確認
     Note over Web: 「送信しました」を表示し、タブを閉じられる
     Note over Google,PC: 家のPCが受け取るまでDriveで待機
     PC->>Google: この母艦宛ての受信待ち項目と添付を取得
@@ -95,8 +94,8 @@ sequenceDiagram
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 送信用QR・URLの案内 | [2・画面A](#screens) | Windows の「設定」左メニューで、「iPhone連携」と「ホットキー」の間に「WebからPCにファイルを送る」を追加する。項目を選ぶと、右側に QR 表示と URL コピーの操作が出る。 | [![設定左メニューの iPhone連携の直下に追加する位置の案](/screens/web-file-send/web-file-send-settings-entry.svg)](/screens/web-file-send/web-file-send-settings-entry.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>次に出先で使う入口を手元に置く | ※1 |
 | 2 | Google ログイン | [3・処理A](#sequence) | 家の PC と同じ Google アカウントでログインし、送信画面に戻る。母艦を確認できたら送信できる。 | [![家のPCと同じGoogleアカウントを選ぶ](/screens/web-file-send/web-file-send-feature-2.svg)](/screens/web-file-send/web-file-send-feature-2.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>母艦と同じ受け渡し先につなぐ | ※1 |
-| 3 | ファイル選択・メモ入力 | [2・画面B](#screens) | ファイルを選び、名前を確認する。選び直しや任意のメモ入力ができる。 | [![iPadで資料を選び、送信画面でファイル名とメモを確認する](/screens/web-file-send/web-file-send-feature-3.svg)](/screens/web-file-send/web-file-send-feature-3.svg) | [すぐ書ける](./000_FEATURE_TREE#concept-write)<br>ファイルにその場で一言添える | ファイル選択後に送信可能 |
-| 4 | ファイルとメモを送信 | [2・画面B](#screens)、[3・処理B](#sequence) | 添付を Drive に保存してから、Web送信専用の受信待ち項目を1件登録する。 | [![ファイルとメモをGoogle Driveに保存し、Windowsの受信待ちにする](/screens/web-file-send/web-file-send-feature-4.svg)](/screens/web-file-send/web-file-send-feature-4.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>帰宅後に開けるよう送る | ※2 |
+| 3 | ファイル選択・メモ入力 | [2・画面B](#screens) | ファイルを選び、名前を確認する。選び直しや任意のメモ入力ができる。 | [![iPadで資料を選び、送信画面でファイル名とメモを確認する](/screens/web-file-send/web-file-send-feature-3.svg)](/screens/web-file-send/web-file-send-feature-3.svg) | [すぐ書ける](./000_FEATURE_TREE#concept-write)<br>ファイルにその場で一言添える | 1回1件。5 MBまで。ファイル名120文字、メモ1,000文字まで |
+| 4 | ファイルとメモを送信 | [2・画面B](#screens)、[3・処理B](#sequence) | 添付本体とメモをDriveの独立したファイルとして一度に登録する。 | [![ファイルとメモをGoogle Driveに保存し、Windowsの受信待ちにする](/screens/web-file-send/web-file-send-feature-4.svg)](/screens/web-file-send/web-file-send-feature-4.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>帰宅後に開けるよう送る | ※2 |
 | 5 | 送信結果の表示・再試行 | [2・画面B](#screens)、[3・処理B](#sequence) | 登録後に「送信しました」と表示する。失敗時はファイルとメモを画面に残す。 | [![送信成功ならタブを閉じ、失敗ならファイルとメモを残して再試行する](/screens/web-file-send/web-file-send-feature-5.svg)](/screens/web-file-send/web-file-send-feature-5.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>到着待ちに入ったか分かる<br>[すぐ書ける](./000_FEATURE_TREE#concept-write)<br>失敗しても書いたメモから再開できる | ※2 |
 | 6 | Windowsで添付付き付箋を受信 | [3・処理C](#sequence) | 母艦宛ての項目を取得し、既存の添付・付箋保存処理を使って取り込む。付箋から元の名前で開けるようにする。 | [![帰宅後、Windowsの俺の付箋から元のファイル名でPDFを開く](/screens/web-file-send/web-file-send-feature-6.svg)](/screens/web-file-send/web-file-send-feature-6.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>家のPCで添付付き付箋を開ける | ※3 |
 
@@ -115,7 +114,7 @@ sequenceDiagram
 
 ### 5.1 送信先を確認する（画面A・B、処理A）
 
-WindowsでDrive接続済みのとき、母艦の識別子を含む受信先の登録情報をユーザー自身のDriveに作る。QR・コピーURLには、送信ページのURLと母艦の識別子だけを含める。トークンや資格情報は含めない。登録先のDriveへのアクセス権と、有効な母艦の登録情報の一致をもって送信を許可する。ブラウザーは登録情報を読み取る。
+WindowsでDrive接続済みのとき、母艦の識別子を含む受信先の登録情報をユーザー自身のDriveに作る。QR・コピーURLには、送信ページのURL、母艦の識別子、登録フォルダーIDのSHA-256値を含める。別アカウントに同じPCの過去の登録が残っていても、現在のQRと登録フォルダーが一致しなければ送信できない。トークンや資格情報は含めない。登録先のDriveへのアクセス権と、有効な母艦の登録情報の一致をもって送信を許可する。ブラウザーは登録情報を読み取る。
 
 <p class="table-caption">表16-2　送信先を確認できないときの表示</p>
 
@@ -136,13 +135,13 @@ WindowsでDrive接続済みのとき、母艦の識別子を含む受信先の�
 
 | No | 場面 | 合格条件 |
 | --- | --- | --- |
-| 1 | 送信開始 | 送信IDを一度だけ発行する。添付を保存した後、送信ID・母艦ID・添付参照・任意のメモを含む受信待ち項目を登録する。登録確認後に「送信しました」を表示する。 |
-| 2 | 応答が途切れた、または登録に失敗した | 開いている画面でファイル・メモ・送信IDを保つ。再試行時は同じIDの登録結果を確認して再開し、同じ送信の確定項目を二重に作らない。結果未確認の添付は、登録済み項目から参照されていないことを確認するまで削除しない。 |
-| 3 | PCが受信・保存した | 母艦IDが一致する項目だけを受け取る。添付と付箋を保存した後に受領処理を行う。同じ送信IDを再取得した場合は、付箋の保存記録を確認して受領処理だけを再開できる。 |
+| 1 | 送信開始 | 送信IDを一度だけ発行する。Driveで先に発行したファイルIDを送信IDに使い、添付本体・母艦ID・元ファイル名・サイズ・任意のメモを1回の登録で保存する。登録確認後に「送信しました」を表示する。 |
+| 2 | 応答が途切れた、または登録に失敗した | 同じタブでは送信IDとメモをセッションに保持する。通常の通信エラーではファイルも保持する。ログインし直した場合は同じファイルを選び直す。再試行は同じIDを指定し、既存項目と照合して二重登録を防ぐ。 |
+| 3 | PCが受信・保存した | 母艦IDが一致する項目だけを受け取る。添付と付箋を保存した後に受領処理を行う。同じ送信IDを再取得した場合は、Windowsの保存記録を確認して受領処理だけを再開する。受領したDrive項目はゴミ箱に移す。 |
 | 4 | PCが未起動、または添付・付箋の保存に失敗した | 受信待ち項目と添付を保持する。保存完了前は受領済みにしない。 |
 | 5 | 複数タブの送信、既存iPhone・Siri送信、Windowsの受領や掃除が重なった | 操作対象の送信IDに処理を限定する。Webと既存経路の未受領項目と添付が消えない。別の送信が作成した項目を上書きしない。 |
 
-実装では、同じ送信IDの確定を一意にするDrive操作、受領記録を使った中断後の復旧、既存のDrive掃除からWebの未受領添付を保護する方法を検証する。最初の実機確認では、別アカウントで送信が止まること、PCを終了したまま送信し再起動後にPDFを開けること、送信直後に通信が切れても再試行で付箋が1枚だけ作られることを確かめる。
+Web送信専用のファイル名で受信項目を分け、既存iPhone送信の一時ファイル掃除の対象から外す。ブラウザーでは同じファイルIDへの再試行を、Windowsでは受領記録を使った中断後の復旧を確認する。最初の実機確認では、別アカウントで送信が止まること、PCを終了したまま送信し再起動後にPDFを開けること、送信直後に通信が切れても再試行で付箋が1枚だけ作られることを確かめる。
 
 ## 関連仕様
 
@@ -164,3 +163,4 @@ WindowsでDrive接続済みのとき、母艦の識別子を含む受信先の�
 | --- | --- |
 | 2026-12-04 | 文書番号を016から303へ変更。漫画、画面案、送受信シーケンス、価値との対応を含む設計案を掲載。 |
 | 2026-12-05 | 母艦を確認できない場合の案内、Web専用の受信待ち項目、再試行と受領の合格条件を追記。 |
+| 2026-12-05 | 実装に合わせ、ファイル本体とメモをDriveへ一度に登録する方式、5 MB上限、同じ送信の再開方法を明記。 |

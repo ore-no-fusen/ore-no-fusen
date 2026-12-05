@@ -120,6 +120,8 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |中項目|直す箇所|最初に選ぶテスト|
 |---|---|---|
 |PCとiPhoneの送受信|動画の送信データ/保持|[VideoAttachmentSemantics.test.tsx](../app/viewer/__tests__/VideoAttachmentSemantics.test.tsx)|
+|WebからPCへのファイル送信（C1）|Windows設定のQRとDrive未接続の案内|[WebSendSettings.test.tsx](../app/components/WebSendSettings.test.tsx)|
+|WebからPCへのファイル送信（C1）|母艦照合、OAuth復帰、応答喪失後の再試行とWindows受信の境界|[web-file-send.spec.ts](../e2e/web-file-send.spec.ts)・Rust web_send::tests|
 |PCとiPhoneの送受信|汎用添付の送信データ|[FileAttachmentSemantics.test.tsx](../app/viewer/__tests__/FileAttachmentSemantics.test.tsx)|
 |PCとiPhoneの送受信|PWAのDrive通信|[drive.test.ts](../app/viewer/lib/drive.test.ts)|
 |PCとiPhoneの送受信|PC送信用画像の90日整理を実Driveで確認|[live_drive_pc_image_cleanup](../src-tauri/src/gdrive.rs)（専用フォルダーの3件だけを使用する明示実行）|
@@ -384,6 +386,7 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |iPhoneからPCへ送る|動画/草稿の端末保存と削除|D4|
 |iPhoneからPCへ送る|動画の送信契約|C1|
 |iPhoneからPCへ送る|汎用ファイルの送信契約|C1|
+|WebからPCにファイルを送る|同じ母艦に一意に送信・受信|C1|
 |iPhoneに送る|遅い一覧読取と復旧|D4|
 |Web共有|新規作成と未送信草稿|C2|
 |通知常駐|通知遷移と閉じる操作|O4|
