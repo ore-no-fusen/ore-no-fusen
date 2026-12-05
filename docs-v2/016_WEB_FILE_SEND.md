@@ -30,7 +30,7 @@ flowchart LR
   subgraph setup["下準備　最初の一度"]
     direction TB
     A["① 家のPCで送信用QRを表示"] --> B["② iPadで読み取り、ブックマーク"]
-    B --> C["③ 家のPCと同じGoogleアカウントでログイン"]
+    B --> C["③ 家のPCと同じGoogleアカウントでログインし、送信先を確認"]
   end
   subgraph usecase["出先で作ったファイルを家のPCに送りたい"]
     direction TB
@@ -65,14 +65,19 @@ sequenceDiagram
         Web->>Google: 家のPCと同じアカウントでログイン
         Google-->>Web: 送信画面へ戻る
     end
+    Web->>Google: 受信先の登録情報を読み取る
+    Google-->>Web: 母艦と一致する登録情報
+    Note over Web: 確認できたときだけ送信できる
     Note over Web: ファイルを選び、必要ならメモを添える
     Web->>Google: 添付ファイルをアップロード
-    Web->>Google: 既存の送信キューに付箋を登録
+    Web->>Google: Web送信専用の受信待ち項目を1件登録
     Google-->>Web: キュー登録成功
     Note over Web: 「送信しました」を表示し、タブを閉じられる
     Note over Google,PC: 家のPCが受け取るまでDriveで待機
-    PC->>Google: 既存の受信処理で付箋と添付を取得
+    PC->>Google: この母艦宛ての受信待ち項目と添付を取得
     Google-->>PC: ファイルとメモ
+    Note over PC: 添付と付箋を保存し、同じ送信IDを受領済みにする
+    PC->>Google: 保存完了した項目だけを受領処理
     Note over PC: 「俺の付箋」で添付付き付箋を開く
 ```
 
@@ -89,20 +94,55 @@ sequenceDiagram
 | No | 機能名 | 紐づけ（2・3） | 機能概要 | イメージ | コンセプト | 備考 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 送信用QR・URLの案内 | [2・画面A](#screens) | Windows の「設定」左メニューで、「iPhone連携」と「ホットキー」の間に「WebからPCにファイルを送る」を追加する。項目を選ぶと、右側に QR 表示と URL コピーの操作が出る。 | [![設定左メニューの iPhone連携の直下に追加する位置の案](/screens/web-file-send/web-file-send-settings-entry.svg)](/screens/web-file-send/web-file-send-settings-entry.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>次に出先で使う入口を手元に置く | ※1 |
-| 2 | Google ログイン | [3・処理A](#sequence) | 家の PC と同じ Google アカウントでログインし、送信画面に戻る。 | [![家のPCと同じGoogleアカウントを選ぶ](/screens/web-file-send/web-file-send-feature-2.svg)](/screens/web-file-send/web-file-send-feature-2.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>母艦と同じ受け渡し先につなぐ | ※1 |
+| 2 | Google ログイン | [3・処理A](#sequence) | 家の PC と同じ Google アカウントでログインし、送信画面に戻る。母艦を確認できたら送信できる。 | [![家のPCと同じGoogleアカウントを選ぶ](/screens/web-file-send/web-file-send-feature-2.svg)](/screens/web-file-send/web-file-send-feature-2.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>母艦と同じ受け渡し先につなぐ | ※1 |
 | 3 | ファイル選択・メモ入力 | [2・画面B](#screens) | ファイルを選び、名前を確認する。選び直しや任意のメモ入力ができる。 | [![iPadで資料を選び、送信画面でファイル名とメモを確認する](/screens/web-file-send/web-file-send-feature-3.svg)](/screens/web-file-send/web-file-send-feature-3.svg) | [すぐ書ける](./000_FEATURE_TREE#concept-write)<br>ファイルにその場で一言添える | ファイル選択後に送信可能 |
-| 4 | ファイルとメモを送信 | [2・画面B](#screens)、[3・処理B](#sequence) | 添付を Drive に保存し、既存の送信キューに付箋を登録する。 | [![ファイルとメモをGoogle Driveに保存し、Windowsの受信待ちにする](/screens/web-file-send/web-file-send-feature-4.svg)](/screens/web-file-send/web-file-send-feature-4.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>帰宅後に開けるよう送る | ※2 |
+| 4 | ファイルとメモを送信 | [2・画面B](#screens)、[3・処理B](#sequence) | 添付を Drive に保存してから、Web送信専用の受信待ち項目を1件登録する。 | [![ファイルとメモをGoogle Driveに保存し、Windowsの受信待ちにする](/screens/web-file-send/web-file-send-feature-4.svg)](/screens/web-file-send/web-file-send-feature-4.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>帰宅後に開けるよう送る | ※2 |
 | 5 | 送信結果の表示・再試行 | [2・画面B](#screens)、[3・処理B](#sequence) | 登録後に「送信しました」と表示する。失敗時はファイルとメモを画面に残す。 | [![送信成功ならタブを閉じ、失敗ならファイルとメモを残して再試行する](/screens/web-file-send/web-file-send-feature-5.svg)](/screens/web-file-send/web-file-send-feature-5.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>到着待ちに入ったか分かる<br>[すぐ書ける](./000_FEATURE_TREE#concept-write)<br>失敗しても書いたメモから再開できる | ※2 |
-| 6 | Windowsで添付付き付箋を受信 | [3・処理C](#sequence) | 既存の受信処理で取り込み、付箋から元の名前でファイルを開けるようにする。 | [![帰宅後、Windowsの俺の付箋から元のファイル名でPDFを開く](/screens/web-file-send/web-file-send-feature-6.svg)](/screens/web-file-send/web-file-send-feature-6.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>家のPCで添付付き付箋を開ける | ※3 |
+| 6 | Windowsで添付付き付箋を受信 | [3・処理C](#sequence) | 母艦宛ての項目を取得し、既存の添付・付箋保存処理を使って取り込む。付箋から元の名前で開けるようにする。 | [![帰宅後、Windowsの俺の付箋から元のファイル名でPDFを開く](/screens/web-file-send/web-file-send-feature-6.svg)](/screens/web-file-send/web-file-send-feature-6.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>家のPCで添付付き付箋を開ける | ※3 |
 
 </div>
 
 ※1　Windows 側の Drive が未接続の場合は既存の接続操作へ案内する。Web 側は初回やセッション切れのときにログインする。
 
-※2　Drive のキュー登録をもって送信完了とする。再試行時の重複受信と、iPhone からの送信や Windows の取込が重なった場合のキュー保護を確認する。
+※2　Drive の受信待ち項目への登録をもって送信完了とする。重複防止と、失敗・再試行の扱いは[第5節](#delivery-contract)に従う。
 
 ※3　母艦のアプリを閉じたまま iPad で PDF を送り、送信完了後に Safari を閉じる。母艦のアプリを起動し、添付付き付箋から PDF を開けることを実機で確認する。
 
+
+<a id="delivery-contract"></a>
+
+## 5. 送信先の確認と受信待ちの保護
+
+### 5.1 送信先を確認する（画面A・B、処理A）
+
+WindowsでDrive接続済みのとき、母艦の識別子を含む受信先の登録情報をユーザー自身のDriveに作る。QR・コピーURLには、送信ページのURLと母艦の識別子だけを含める。トークンや資格情報は含めない。登録先のDriveへのアクセス権と、有効な母艦の登録情報の一致をもって送信を許可する。ブラウザーは登録情報を読み取る。
+
+<p class="table-caption">表16-2　送信先を確認できないときの表示</p>
+
+| No | 状態 | 画面の案内と動作 |
+| --- | --- | --- |
+| 1 | 未ログイン・認証期限切れ | 「Googleでログイン」を表示。同じ送信用URLに戻り、受信先を確認し直す。 |
+| 2 | このアカウントのDriveで母艦の登録情報が見つからない、または一致しない | 「このアカウントでは送信先を確認できません。家のPCと同じGoogleアカウントを選んでください」と表示。「アカウントを切り替える」と「PCで送信用QRを確認」の導線を置く。アップロードと送信登録は行わない。 |
+| 3 | Driveの通信エラー・一時的な確認失敗 | 「送信先を確認できませんでした。もう一度確認してください」と表示し、同じ画面から確認をやり直せるようにする。 |
+| 4 | 登録情報が一致する | ファイル選択と送信を許可する。母艦の電源や起動状態にかかわらず、受信待ちに登録できる。 |
+
+登録が見つからない原因には、別アカウントのほか、PC側の設定未完了や登録解除もある。OAuthの戻り先と、PC側が作った登録情報をWeb側の権限で読めることを、検証環境で先に確認する。
+
+### 5.2 同時送信・再試行で消失と重複を防ぐ（処理B・C）
+
+既存のiPhone送信とWindowsの受領処理は、共有JSON全体を更新する。Web送信は送信IDごとに独立した受信待ち項目をDriveへ登録する。Windowsでは取得元を追加し、保存には既存の添付・付箋処理を使う。
+
+<p class="table-caption">表16-3　送信と受領の合格条件</p>
+
+| No | 場面 | 合格条件 |
+| --- | --- | --- |
+| 1 | 送信開始 | 送信IDを一度だけ発行する。添付を保存した後、送信ID・母艦ID・添付参照・任意のメモを含む受信待ち項目を登録する。登録確認後に「送信しました」を表示する。 |
+| 2 | 応答が途切れた、または登録に失敗した | 開いている画面でファイル・メモ・送信IDを保つ。再試行時は同じIDの登録結果を確認して再開し、同じ送信の確定項目を二重に作らない。結果未確認の添付は、登録済み項目から参照されていないことを確認するまで削除しない。 |
+| 3 | PCが受信・保存した | 母艦IDが一致する項目だけを受け取る。添付と付箋を保存した後に受領処理を行う。同じ送信IDを再取得した場合は、付箋の保存記録を確認して受領処理だけを再開できる。 |
+| 4 | PCが未起動、または添付・付箋の保存に失敗した | 受信待ち項目と添付を保持する。保存完了前は受領済みにしない。 |
+| 5 | 複数タブの送信、既存iPhone・Siri送信、Windowsの受領や掃除が重なった | 操作対象の送信IDに処理を限定する。Webと既存経路の未受領項目と添付が消えない。別の送信が作成した項目を上書きしない。 |
+
+実装では、同じ送信IDの確定を一意にするDrive操作、受領記録を使った中断後の復旧、既存のDrive掃除からWebの未受領添付を保護する方法を検証する。最初の実機確認では、別アカウントで送信が止まること、PCを終了したまま送信し再起動後にPDFを開けること、送信直後に通信が切れても再試行で付箋が1枚だけ作られることを確かめる。
 
 ## 関連仕様
 
@@ -118,8 +158,9 @@ sequenceDiagram
 
 ## 改版履歴
 
-<p class="table-caption">表16-2　改版履歴</p>
+<p class="table-caption">表16-4　改版履歴</p>
 
 | 日付 | 内容 |
 | --- | --- |
 | 2026-12-04 | 文書番号を016から303へ変更。漫画、画面案、送受信シーケンス、価値との対応を含む設計案を掲載。 |
+| 2026-12-05 | 母艦を確認できない場合の案内、Web専用の受信待ち項目、再試行と受領の合格条件を追記。 |
