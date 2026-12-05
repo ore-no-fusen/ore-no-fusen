@@ -1,5 +1,6 @@
 <script setup>
 import { withBase } from 'vitepress'
+import ChapterThumbnail from './ChapterThumbnail.vue'
 import { designNavigation } from './design-navigation.mjs'
 
 const values = [
@@ -23,7 +24,10 @@ const values = [
         <h3>{{ group.text }}</h3>
         <ul class="tree-pages">
           <li v-for="item in group.items" :key="item.link">
-            <a :href="withBase(item.link + '.html')">{{ item.text }}</a>
+            <a :href="withBase(item.link + '.html')">
+              <ChapterThumbnail :chapter="item.text.slice(0, 3)" />
+              <span>{{ item.text }}</span>
+            </a>
           </li>
         </ul>
       </li>
@@ -120,7 +124,10 @@ const values = [
   border-left: 1px solid var(--vp-c-divider);
 }
 .tree-pages a {
-  display: block;
+  display: grid;
+  justify-items: start;
+  align-items: center;
+  gap: 4px;
   padding: 6px;
   border-radius: 6px;
   background: var(--vp-c-bg-soft);
@@ -137,5 +144,6 @@ const values = [
 }
 @media (max-width: 520px) {
   .tree-branches { grid-template-columns: 1fr; }
+  .tree-pages a { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
 }
 </style>

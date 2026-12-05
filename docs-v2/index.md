@@ -67,6 +67,11 @@ html.dark .doc-card-header {
 
 .doc-card-title {
   flex: 1;
+  min-width: 0;
+}
+.doc-card-image {
+  flex: 0 0 clamp(58px, 10vw, 96px);
+  align-self: center;
 }
 .doc-card-title a {
   font-size: 15px; font-weight: 700;
@@ -104,6 +109,7 @@ html.dark .doc-card-header {
 
 <script setup>
 import DesignContents from './.vitepress/DesignContents.vue'
+import ChapterThumbnail from './.vitepress/ChapterThumbnail.vue'
 </script>
 
 ## 設計書の目次
@@ -127,6 +133,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
         <a href="./000_INTENTION_LAYER">Intention Layer</a>
         <div class="doc-subtitle">AIエージェント時代の上位思想・プロダクト定義</div>
       </div>
+      <a class="doc-card-image" href="./000_INTENTION_LAYER" aria-label="101 Intention Layerを開く">
+        <ChapterThumbnail chapter="101" />
+      </a>
     </div>
     <div class="toc-list">
       <div class="toc-section"><a class="toc-sec-link" href="./000_INTENTION_LAYER.html#thesis">1. 中心となる主張（Thesis）</a></div>
@@ -148,6 +157,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
         <a href="./000_REQUIREMENTS">要求仕様</a>
         <div class="doc-subtitle">機能要件・非機能要件・USDM</div>
       </div>
+      <a class="doc-card-image" href="./000_REQUIREMENTS" aria-label="102 要求仕様を開く">
+        <ChapterThumbnail chapter="102" />
+      </a>
     </div>
     <div class="toc-list">
       <div class="toc-section"><a class="toc-sec-link" href="./000_REQUIREMENTS.html#_1-%E5%85%A8%E4%BD%93%E6%A6%82%E8%A6%81">1 全体概要</a></div>
@@ -171,6 +183,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
         <a href="./001_OVERVIEW">システム全体像</a>
         <div class="doc-subtitle">登場人物・技術スタック・データフロー</div>
       </div>
+      <a class="doc-card-image" href="./001_OVERVIEW" aria-label="104 システム全体像を開く">
+        <ChapterThumbnail chapter="104" />
+      </a>
     </div>
     <div class="toc-list">
       <div class="toc-section"><a class="toc-sec-link" href="./001_OVERVIEW.html#_0-%E4%B8%8A%E4%BD%8D%E6%80%9D%E6%83%B3">0 上位思想</a></div>
@@ -190,6 +205,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
         <a href="./002_PC">PCローカル・UI設計</a>
         <div class="doc-subtitle">画面構成・モジュール構造・データ構造</div>
       </div>
+      <a class="doc-card-image" href="./002_PC" aria-label="201 PCローカル・UI設計を開く">
+        <ChapterThumbnail chapter="201" />
+      </a>
     </div>
     <div class="toc-list">
       <div class="toc-section"><a class="toc-sec-link" href="./002_PC.html#_1-%E7%94%BB%E9%9D%A2%E6%A7%8B%E6%88%90">1 画面構成</a></div>
@@ -215,6 +233,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
         <a href="./003_IPHONE">クラウド同期・iPhone設計</a>
         <div class="doc-subtitle">Service Worker・データ構造・データフロー</div>
       </div>
+      <a class="doc-card-image" href="./003_IPHONE" aria-label="301 クラウド同期・iPhone設計を開く">
+        <ChapterThumbnail chapter="301" />
+      </a>
     </div>
     <div class="toc-list">
       <div class="toc-section"><a class="toc-sec-link" href="./003_IPHONE.html#_1-%E7%94%BB%E9%9D%A2%E6%A7%8B%E6%88%90">1 画面構成</a></div>
@@ -236,6 +257,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
         <a href="./004_TEST">テスト設計</a>
         <div class="doc-subtitle">テスト戦略・対象一覧・実行方法</div>
       </div>
+      <a class="doc-card-image" href="./004_TEST" aria-label="402 テスト設計を開く">
+        <ChapterThumbnail chapter="402" />
+      </a>
     </div>
     <div class="toc-list">
       <div class="toc-section"><a class="toc-sec-link" href="./004_TEST.html#_1-%E3%83%86%E3%82%B9%E3%83%88%E6%88%A6%E7%95%A5-%E3%83%92%E3%82%9A%E3%83%A9%E3%83%9F%E3%83%83%E3%83%88%E3%82%99">1 テスト戦略（ピラミッド）</a></div>
@@ -258,6 +282,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
           <a href="./005_GLOSSARY">用語集</a>
           <div class="doc-subtitle">専門用語・略語一覧</div>
         </div>
+        <a class="doc-card-image" href="./005_GLOSSARY" aria-label="502 用語集を開く">
+          <ChapterThumbnail chapter="502" />
+        </a>
       </div>
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
@@ -267,6 +294,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
           <a href="./006_ARCHITECTURE">4+1 Viewアーキテクチャ</a>
           <div class="doc-subtitle">4+1 View Model・システム全体俯瞰図</div>
         </div>
+        <a class="doc-card-image" href="./006_ARCHITECTURE" aria-label="401 4+1 Viewアーキテクチャを開く">
+          <ChapterThumbnail chapter="401" />
+        </a>
       </div>
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
@@ -276,6 +306,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
           <a href="./007_COMMUNICATION">コミュニケーション設計</a>
           <div class="doc-subtitle">ユーザーと開発者の 1 対 1 掲示板</div>
         </div>
+        <a class="doc-card-image" href="./007_COMMUNICATION" aria-label="404 コミュニケーション設計を開く">
+          <ChapterThumbnail chapter="404" />
+        </a>
       </div>
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
@@ -285,6 +318,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
           <a href="./008_DISTRIBUTION">配布設計（MSIX / MSI）</a>
           <div class="doc-subtitle">Microsoft Store MSIXへの一本化と既存版からの移行設計</div>
         </div>
+        <a class="doc-card-image" href="./008_DISTRIBUTION" aria-label="403 配布設計（MSIX / MSI）を開く">
+          <ChapterThumbnail chapter="403" />
+        </a>
       </div>
       <div class="toc-list">
       <div class="toc-section"><a class="toc-sec-link" href="./008_DISTRIBUTION.html#_1-%E7%9B%AE%E7%9A%84">1 目的</a></div>
@@ -306,6 +342,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
           <a href="./100_PRIVACY">プライバシーポリシー</a>
           <div class="doc-subtitle">Google Drive連携・ログ・データ削除方針</div>
         </div>
+        <a class="doc-card-image" href="./100_PRIVACY" aria-label="503 プライバシーポリシーを開く">
+          <ChapterThumbnail chapter="503" />
+        </a>
       </div>
     </div>
     <div class="doc-card" style="margin-bottom: 0;">
@@ -315,6 +354,9 @@ import DesignContents from './.vitepress/DesignContents.vue'
           <a href="./101_TERMS">利用規約</a>
           <div class="doc-subtitle">利用条件・免責事項・外部サービスの扱い</div>
         </div>
+        <a class="doc-card-image" href="./101_TERMS" aria-label="504 利用規約を開く">
+          <ChapterThumbnail chapter="504" />
+        </a>
       </div>
     </div>
   </div>
