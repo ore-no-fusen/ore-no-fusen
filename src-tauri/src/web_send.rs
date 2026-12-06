@@ -193,7 +193,7 @@ async fn receive_one(
         } else {
             format!("{}\n\n{attachment}", note.memo)
         };
-        crate::fusen_create_iphone_note(
+        let result = crate::fusen_create_iphone_note(
             app.state::<Mutex<AppState>>(),
             vault.to_owned(),
             display,
@@ -203,7 +203,15 @@ async fn receive_one(
             None,
             None,
         )?;
-        let _ = app.emit("fusen:notes_updated", ());
+        if result.created {
+            if let Err(error) = app.emit(
+                "fusen:open_note",
+                serde_json::json!({ "path": result.note.meta.path, "receivedFile": true }),
+            ) {
+                crate::logger::log_warn(&format!("[web send] open received note failed: {error}"));
+            }
+            let _ = app.emit("fusen:notes_updated", ());
+        }
     }
     let root = Path::new(vault).canonicalize().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&receipt_dir).map_err(|e| e.to_string())?;
