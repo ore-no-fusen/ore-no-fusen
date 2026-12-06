@@ -12,7 +12,7 @@ use tauri::{Emitter, Manager};
 use crate::{file_drop, gdrive, AppState};
 
 const DRIVE_FILES: &str = "https://www.googleapis.com/drive/v3/files";
-const MAX_SIZE: u64 = 5_000_000;
+const MAX_SIZE: u64 = 10_000_000;
 static CONFIG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn receiver_path() -> PathBuf {

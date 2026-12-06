@@ -94,7 +94,7 @@ sequenceDiagram
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 送信用QR・URLの案内 | [2・画面A](#screens) | Windows の「設定」左メニューで、「iPhone連携」と「ホットキー」の間に「WebからPCにファイルを送る」を追加する。項目を選ぶと、右側に QR 表示と URL コピーの操作が出る。 | [![設定左メニューの iPhone連携の直下に追加する位置の案](/screens/web-file-send/web-file-send-settings-entry.svg)](/screens/web-file-send/web-file-send-settings-entry.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>次に出先で使う入口を手元に置く | ※1 |
 | 2 | Google ログイン | [3・処理A](#sequence) | 家の PC と同じ Google アカウントでログインし、送信画面に戻る。母艦を確認できたら送信できる。 | [![家のPCと同じGoogleアカウントを選ぶ](/screens/web-file-send/web-file-send-feature-2.svg)](/screens/web-file-send/web-file-send-feature-2.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>母艦と同じ受け渡し先につなぐ | ※1 |
-| 3 | ファイル選択・メモ入力 | [2・画面B](#screens) | ファイルを選び、名前を確認する。選び直しや任意のメモ入力ができる。 | [![iPadで資料を選び、送信画面でファイル名とメモを確認する](/screens/web-file-send/web-file-send-feature-3.svg)](/screens/web-file-send/web-file-send-feature-3.svg) | [すぐ書ける](./000_FEATURE_TREE#concept-write)<br>ファイルにその場で一言添える | 1回1件。5 MBまで。ファイル名120文字、メモ1,000文字まで |
+| 3 | ファイル選択・メモ入力 | [2・画面B](#screens) | ファイルを選び、名前を確認する。選び直しや任意のメモ入力ができる。 | [![iPadで資料を選び、送信画面でファイル名とメモを確認する](/screens/web-file-send/web-file-send-feature-3.svg)](/screens/web-file-send/web-file-send-feature-3.svg) | [すぐ書ける](./000_FEATURE_TREE#concept-write)<br>ファイルにその場で一言添える | 1回1件。10 MBまで。ファイル名120文字、メモ1,000文字まで |
 | 4 | ファイルとメモを送信 | [2・画面B](#screens)、[3・処理B](#sequence) | 添付本体とメモをDriveの独立したファイルとして一度に登録する。 | [![ファイルとメモをGoogle Driveに保存し、Windowsの受信待ちにする](/screens/web-file-send/web-file-send-feature-4.svg)](/screens/web-file-send/web-file-send-feature-4.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>帰宅後に開けるよう送る | ※2 |
 | 5 | 送信結果の表示・再試行 | [2・画面B](#screens)、[3・処理B](#sequence) | 登録後に「送信しました」と表示する。失敗時はファイルとメモを画面に残す。 | [![送信成功ならタブを閉じ、失敗ならファイルとメモを残して再試行する](/screens/web-file-send/web-file-send-feature-5.svg)](/screens/web-file-send/web-file-send-feature-5.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>到着待ちに入ったか分かる<br>[すぐ書ける](./000_FEATURE_TREE#concept-write)<br>失敗しても書いたメモから再開できる | ※2 |
 | 6 | Windowsで添付付き付箋を受信 | [3・処理C](#sequence) | 母艦宛ての項目を取得し、既存の添付・付箋保存処理を使って取り込む。付箋から元の名前で開けるようにする。 | [![帰宅後、Windowsの俺の付箋から元のファイル名でPDFを開く](/screens/web-file-send/web-file-send-feature-6.svg)](/screens/web-file-send/web-file-send-feature-6.svg) | [そこにある](./000_FEATURE_TREE#concept-available)<br>家のPCで添付付き付箋を開ける | ※3 |
@@ -164,3 +164,4 @@ Web送信専用のファイル名で受信項目を分け、既存iPhone送信�
 | 2026-12-04 | 文書番号を016から303へ変更。漫画、画面案、送受信シーケンス、価値との対応を含む設計案を掲載。 |
 | 2026-12-05 | 母艦を確認できない場合の案内、Web専用の受信待ち項目、再試行と受領の合格条件を追記。 |
 | 2026-12-05 | 実装に合わせ、ファイル本体とメモをDriveへ一度に登録する方式、5 MB上限、同じ送信の再開方法を明記。 |
+| 2026-12-06 | 上限を10 MBに変更。5 MBを超えるときはDriveの再開可能アップロードを使い、同じ送信IDで再試行する。 |

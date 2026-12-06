@@ -186,14 +186,14 @@ export default function WebSendPage() {
         <button className={buttonClass} onClick={() => setDone(false)}>別のファイルを送る</button>
       </div> : <form className="space-y-4" onSubmit={e => { e.preventDefault(); void send(); }}>
         <p className="text-sm text-green-800">家のPCを確認済み</p>
-        <label className="block font-semibold">ファイル（1件・5 MBまで）
+        <label className="block font-semibold">ファイル（1件・10 MBまで）
           <input className="mt-2 block w-full rounded-lg border p-2" type="file" disabled={busy || (!!upload.current && !!file)}
             onChange={e => {
               const selected = e.target.files?.[0];
               if (selected && (!selected.size || selected.size > MAX_FILE_BYTES || Array.from(selected.name).length > 120)) {
                 e.target.value = '';
                 setFile(undefined);
-                setError('空でない5 MB以下のファイルを選んでください。ファイル名は120文字までです。');
+                setError('空でない10 MB以下のファイルを選んでください。ファイル名は120文字までです。');
               } else {
                 setError('');
                 setFile(selected);

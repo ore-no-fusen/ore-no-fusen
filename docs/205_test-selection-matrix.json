@@ -348,6 +348,10 @@
         {
           "when": "303のWindows設定でQR・接続失敗を表示",
           "file": "app/components/WebSendSettings.test.tsx"
+        },
+        {
+          "when": "303の10 MB境界とアップロード再開",
+          "file": "app/web-send/drive.test.ts"
         }
       ],
       "extra": [

@@ -1,6 +1,7 @@
 const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
-export const MAX_FILE_BYTES = 5_000_000;
+export const MAX_FILE_BYTES = 10_000_000;
+const MULTIPART_LIMIT = 5_000_000;
 export const MAX_MEMO_LENGTH = 1000;
 export const pcIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const driveKeyPattern = /^[0-9a-f]{64}$/;
@@ -63,13 +64,26 @@ export async function uploadFile(token: string, target: { pcId: string; folder: 
   if (!file.size || file.size > MAX_FILE_BYTES || memo.length > MAX_MEMO_LENGTH) {
     throw new Error('Invalid file or memo');
   }
-  const boundary = 'fusen-' + crypto.randomUUID();
   const name = 'web-send-' + target.pcId + '-' + id;
   const metadata = {
     id, name, parents: [target.folder],
     mimeType: 'application/octet-stream',
     description: JSON.stringify({ version: 1, pcId: target.pcId, originalName: file.name, memo, size: file.size }),
   };
+  async function confirmExisting() {
+    const existing = await json<{ id: string; name: string; description: string; size: string; parents?: string[] }>(
+      await drive(token, API + '/' + id + '?fields=id,name,description,size,parents'),
+    );
+    if (existing.id === id && existing.name === name && existing.description === metadata.description
+      && existing.size === String(file.size) && existing.parents?.includes(target.folder)) return;
+    throw new Error('The existing upload does not match');
+  }
+
+  if (file.size > MULTIPART_LIMIT) {
+    await uploadResumable(token, metadata, file, confirmExisting);
+    return;
+  }
+  const boundary = 'fusen-' + crypto.randomUUID();
   const body = new Blob([
     '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',
     JSON.stringify(metadata),
@@ -80,14 +94,65 @@ export async function uploadFile(token: string, target: { pcId: string; folder: 
   const response = await drive(token, UPLOAD + '?uploadType=multipart&fields=id', {
     method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body,
   });
-  if (response.status === 409) {
-    const existing = await json<{ id: string; name: string; description: string; size: string; parents?: string[] }>(
-      await drive(token, API + '/' + id + '?fields=id,name,description,size,parents'),
-    );
-    if (existing.id === id && existing.name === name && existing.description === metadata.description
-      && existing.size === String(file.size) && existing.parents?.includes(target.folder)) return;
-    throw new Error('The existing upload does not match');
-  }
+  if (response.status === 409) return confirmExisting();
   const created = await json<{ id: string }>(response);
   if (created.id !== id) throw new Error('Drive ID mismatch');
+}
+
+const sessions = new Map<string, string>();
+
+async function uploadResumable(
+  token: string,
+  metadata: { id: string },
+  file: File,
+  confirmExisting: () => Promise<void>,
+) {
+  let url = sessions.get(metadata.id);
+  let offset = 0;
+  if (url) {
+    const probe = await drive(token, url, { method: 'PUT', headers: { 'Content-Range': 'bytes */' + file.size } });
+    if (probe.status === 404 || probe.status === 410) {
+      sessions.delete(metadata.id);
+      url = undefined;
+    } else if (probe.status === 308) {
+      const range = probe.headers.get('Range');
+      const match = range?.match(/^bytes=0-(\d+)$/);
+      offset = match ? Number(match[1]) + 1 : 0;
+      if ((range && !match) || offset >= file.size) throw new Error('Invalid upload range');
+    } else {
+      if (probe.status === 409) await confirmExisting();
+      else if ((await json<{ id: string }>(probe)).id !== metadata.id) throw new Error('Drive ID mismatch');
+      sessions.delete(metadata.id);
+      return;
+    }
+  }
+  if (!url) {
+    const response = await drive(token, UPLOAD + '?uploadType=resumable&fields=id', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Upload-Content-Type': 'application/octet-stream',
+        'X-Upload-Content-Length': String(file.size),
+      },
+      body: JSON.stringify(metadata),
+    });
+    if (response.status === 409) return confirmExisting();
+    if (!response.ok) throw new DriveError(response.status);
+    const location = new URL(response.headers.get('Location') ?? UPLOAD);
+    if (location.origin !== 'https://www.googleapis.com' || location.pathname !== '/upload/drive/v3/files'
+      || !location.searchParams.has('upload_id')) throw new Error('Invalid upload session');
+    url = location.href;
+    sessions.set(metadata.id, url);
+  }
+  const result = await drive(token, url, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'Content-Range': 'bytes ' + offset + '-' + (file.size - 1) + '/' + file.size,
+    },
+    body: file.slice(offset),
+  });
+  if (result.status === 409) await confirmExisting();
+  else if ((await json<{ id: string }>(result)).id !== metadata.id) throw new Error('Drive ID mismatch');
+  sessions.delete(metadata.id);
 }
