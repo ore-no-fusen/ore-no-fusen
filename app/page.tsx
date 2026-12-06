@@ -877,9 +877,16 @@ function OrchestratorContent() {
     if (!isMainWindow) return; // [FIX] プールウィンドウからの過剰反応を防ぐ Guard
 
     let unlisten: (() => void) | undefined;
-    const promise = listen<{ path: string; launcherOpen?: boolean; isNew?: boolean; backgroundColor?: string; content?: string; isCrystal?: boolean; x?: number; y?: number; width?: number; height?: number }>('fusen:open_note', async (event) => {
+    const promise = listen<{ path: string; receivedFile?: boolean; launcherOpen?: boolean; isNew?: boolean; backgroundColor?: string; content?: string; isCrystal?: boolean; x?: number; y?: number; width?: number; height?: number }>('fusen:open_note', async (event) => {
       const bg = event.payload.backgroundColor;
       const notePath = event.payload.path;
+      if (event.payload.receivedFile) {
+        playCreateSound();
+        await openNoteWindow(notePath, {
+          x: window.screen.width - 430, y: 50, width: 400, height: 350,
+        }, false, true);
+        return;
+      }
       if (event.payload.isCrystal && event.payload.content !== undefined) {
         const key = normalizePath(notePath);
         const mappedLabel = crystalPoolWindowsRef.current.get(key);
