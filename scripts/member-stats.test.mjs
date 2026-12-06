@@ -13,14 +13,17 @@ test('期限切れ既読だけを更新時刻付きで削除し、期限前と�
   const recentId = 'a03a338d-8714-461f-8237-ed14b7bfe0af';
   const now = new Date('2026-12-07T00:00:00Z');
   const expiry = '2026-12-06T00:00:00Z';
-  const root = 'projects/test-project/databases/(default)/documents/member_environments/production';
-  const parent = `${root}/announcements/${oldId}`;
-  const name = `${parent}/announcement_reads/10000`;
+  let parent;
+  let name;
   const updateTime = '2026-09-07T00:00:00Z';
   let invalidResult = false;
   let commits = 0;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     if (url.includes('/announcements?pageSize=')) {
+      const root = new URL(url).pathname.slice('/v1/'.length).replace(/\/announcements$/, '');
+      assert.match(root, /^projects\/[^/]+\/databases\/\(default\)\/documents\/member_environments\/production$/);
+      parent = `${root}/announcements/${oldId}`;
+      name = `${parent}/announcement_reads/10000`;
       const letter = (id, createdAt) => ({ name: `${root}/announcements/${id}`, fields: { payload: { stringValue: JSON.stringify({ createdAt }) } } });
       return Response.json({ documents: [letter(oldId, '2026-08-01'), letter(recentId, '2026-11-27')] });
     }
