@@ -168,6 +168,15 @@ export default function LandingPage() {
                 </div>
             </nav>
 
+            <div className="border-b border-[#C8B89A]/40 bg-white/40 px-6 py-3 text-center">
+                <a
+                    href="https://ore-no-fusen-lp.pages.dev/"
+                    className="text-sm font-semibold text-[#3F592B] underline underline-offset-4 hover:text-[#2C1F0E]"
+                >
+                    {isEn ? 'Visit the new FUSEN website (Japanese)' : '「俺の付箋」の新しい紹介ページへ'}
+                </a>
+            </div>
+
             {/* ==============================
                 0. Hero
                 「そのメモ、まだメールで送ってるの？」
