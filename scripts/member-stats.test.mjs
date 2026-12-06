@@ -6,7 +6,42 @@ import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { readVercelUsage } from './vercel-storage-usage.mjs';
 import { readCpuScreenTotal } from './vercel-cpu-screen.mjs';
-import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
+import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, pruneAnnouncementReads, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
+
+test('期限切れ既読だけを更新時刻付きで削除し、期限前と対象外を保護する', async t => {
+  const oldId = '803a338d-8714-461f-8237-ed14b7bfe0af';
+  const recentId = 'a03a338d-8714-461f-8237-ed14b7bfe0af';
+  const now = new Date('2026-12-07T00:00:00Z');
+  const expiry = '2026-12-06T00:00:00Z';
+  const root = 'projects/test-project/databases/(default)/documents/member_environments/production';
+  const parent = `${root}/announcements/${oldId}`;
+  const name = `${parent}/announcement_reads/10000`;
+  const updateTime = '2026-09-07T00:00:00Z';
+  let invalidResult = false;
+  let commits = 0;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.includes('/announcements?pageSize=')) {
+      const letter = (id, createdAt) => ({ name: `${root}/announcements/${id}`, fields: { payload: { stringValue: JSON.stringify({ createdAt }) } } });
+      return Response.json({ documents: [letter(oldId, '2026-08-01'), letter(recentId, '2026-11-27')] });
+    }
+    if (url.endsWith(':runQuery')) {
+      assert.ok(url.endsWith(`${parent}:runQuery`));
+      const query = JSON.parse(init.body).structuredQuery;
+      assert.deepEqual(query.from, [{ collectionId: 'announcement_reads' }]);
+      assert.deepEqual(query.where.fieldFilter, { field: { fieldPath: 'expires_at' }, op: 'LESS_THAN_OR_EQUAL', value: { timestampValue: now.toISOString() } });
+      assert.equal(query.limit, 500);
+      return Response.json([{ document: { name, updateTime, fields: { expires_at: { timestampValue: invalidResult ? '2027-01-01' : expiry } } } }]);
+    }
+    assert.ok(url.endsWith('/documents:commit'));
+    assert.deepEqual(JSON.parse(init.body).writes, [{ delete: name, currentDocument: { updateTime } }]);
+    commits++;
+    return Response.json({});
+  });
+  assert.equal(await pruneAnnouncementReads('test', now), 1);
+  invalidResult = true;
+  await assert.rejects(pruneAnnouncementReads('test', now), /期限、更新時刻/);
+  assert.equal(commits, 1);
+});
 
 test('Vercel保存容量は同じ集計日のプロジェクトを合算し、最新日の0だけの集計を飛ばす', () => {
   const row = (used, day) => JSON.stringify({

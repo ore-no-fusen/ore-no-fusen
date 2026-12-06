@@ -368,6 +368,48 @@ async function fetchFirestoreAnnouncements(token, environment = 'production') {
   return results.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+async function pruneAnnouncementReads(token, now = new Date()) {
+  const root = firestoreRoot('production');
+  const endpoint = 'https://firestore.googleapis.com/v1/';
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const cutoff = now.toISOString();
+  const oldestPossibleDisplay = now.getTime() - 90 * 24 * 60 * 60 * 1000;
+  const maxDeletes = 500;
+  const writes = [];
+  for (const letter of (await fetchFirestoreAnnouncements(token)).reverse()) {
+    if (writes.length >= maxDeletes) break;
+    if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(letter.id)
+        || !(Date.parse(letter.createdAt) <= oldestPossibleDisplay)) continue;
+
+    const parent = `${root}/announcements/${letter.id}`;
+    const response = await fetchWithDeadline(`${endpoint}${parent}:runQuery`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ structuredQuery: {
+        from: [{ collectionId: 'announcement_reads' }],
+        select: { fields: [{ fieldPath: 'expires_at' }] },
+        where: { fieldFilter: { field: { fieldPath: 'expires_at' }, op: 'LESS_THAN_OR_EQUAL', value: { timestampValue: cutoff } } },
+        limit: maxDeletes - writes.length,
+      } }),
+    });
+    if (!response.ok) throw new Error(`期限切れの既読を確認できません (${response.status})`);
+    for (const { document } of await response.json()) {
+      if (!document) continue;
+      const pathPrefix = `${parent}/announcement_reads/`;
+      if (!document.name.startsWith(pathPrefix) || !/^\d{5,10}$/.test(document.name.slice(pathPrefix.length))
+          || !document.updateTime || !(Date.parse(document.fields?.expires_at?.timestampValue) <= now.getTime())) {
+        throw new Error('既読記録のパス、期限、更新時刻が一致しません');
+      }
+      writes.push({ delete: document.name, currentDocument: { updateTime: document.updateTime } });
+    }
+  }
+  if (writes.length === 0) return 0;
+  const response = await fetchWithDeadline(`${endpoint}${root.split('/documents/')[0]}/documents:commit`, {
+    method: 'POST', headers, body: JSON.stringify({ writes }),
+  });
+  if (!response.ok) throw new Error(`期限切れの既読を削除できません (${response.status})`);
+  return writes.length;
+}
+
 async function stopAnnouncement(token, id, environment = 'production') {
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
     throw new Error('お便りIDが不正です');
@@ -1649,6 +1691,14 @@ async function collectStatsData(environment, canPublish) {
 }
 
 async function main() {
+  if (process.argv.length === 3 && process.argv[2] === '--prune-announcement-reads') {
+    const deleted = await withNetworkBudget(120_000, async () => {
+      const token = await getAccessToken('https://www.googleapis.com/auth/datastore');
+      return pruneAnnouncementReads(token);
+    });
+    console.log(`期限切れの既読を削除: ${deleted}件`);
+    return;
+  }
   const { environment, open, analysisOnly } = parseOptions(process.argv.slice(2));
   if (analysisOnly) { console.log(`分析JSON: ${await collectUsageAnalysis(environment)}`); return; }
   const stats = await collectStats(environment, open);
@@ -1666,7 +1716,7 @@ async function main() {
   }
 }
 
-export { estimateAudience, webUsageRows, collectStats, collectUsageAnalysis, survivalStats, featureUsageStats, isoWeek, publishAnnouncement, stopAnnouncement, serveDashboard, generateHtml, fetchFirestoreMembers, fetchFirestoreUsageHistory, fetchFirestoreAnnouncements, parseOptions, writeUsageAnalysis, weeklyGaFeatureRows };
+export { estimateAudience, webUsageRows, collectStats, collectUsageAnalysis, survivalStats, featureUsageStats, isoWeek, publishAnnouncement, stopAnnouncement, pruneAnnouncementReads, serveDashboard, generateHtml, fetchFirestoreMembers, fetchFirestoreUsageHistory, fetchFirestoreAnnouncements, parseOptions, writeUsageAnalysis, weeklyGaFeatureRows };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   main().catch(err => {
