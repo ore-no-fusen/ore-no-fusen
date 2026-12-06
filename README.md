@@ -15,7 +15,7 @@ A beautiful sticky notes app with Markdown support.
 
 **The former GitHub-distributed edition reached 2,800 downloads. The current official edition is distributed through Microsoft Store.**
 
-[Microsoft Store](https://apps.microsoft.com/detail/9N4MW0V2MVVG) • [Documentation](https://ore-no-fusen.github.io/ore-no-fusen/) • [FAQ](docs/101_FAQ.md) • [Landing Page](https://ore-no-fusen.vercel.app) • [🎥 Comic Guide](https://github.com/ore-no-fusen/ore-no-fusen/wiki/%E6%BC%AB%E7%94%BB%E3%81%A7%E5%AD%A6%E3%81%B6%E4%BF%BA%E3%81%AE%E4%BB%98%E7%AE%8B)
+[Microsoft Store](https://apps.microsoft.com/detail/9N4MW0V2MVVG) • [Documentation](https://ore-no-fusen.github.io/ore-no-fusen/) • [FAQ](docs/101_FAQ.md) • [Landing Page](https://ore-no-fusen-lp.pages.dev/) • [🎥 Comic Guide](https://github.com/ore-no-fusen/ore-no-fusen/wiki/%E6%BC%AB%E7%94%BB%E3%81%A7%E5%AD%A6%E3%81%B6%E4%BF%BA%E3%81%AE%E4%BB%98%E7%AE%8B)
 
 </div>
 
