@@ -138,6 +138,27 @@ describe('member heartbeat', () => {
     expect(JSON.stringify([...db.rows])).toBe(before);
     await expect(service.announcements({ ...auth, secretToken: 'b'.repeat(43) })).rejects.toMatchObject({ status: 403 });
   });
+  it('delivers AND audiences only to compatible PCs that pass server conditions', async () => {
+    const db = new MemoryDb();
+    const now = new Date('2026-11-28T00:00:00Z');
+    const service = new MemberService(db, () => now);
+    await service.register(auth);
+    for (const [id, segment] of [
+      ['legacy', 'all'],
+      ['mixed', 'and:v1:+all,-feature_active'],
+      ['excluded', 'and:v1:-member:10000,-feature_active'],
+      ['personal', 'and:v1:+member:10000,-disabled'],
+      ['invalid', 'and:v1:+all,-unrecognized'],
+      ['version', 'and:v2:+all'],
+    ]) db.rows.set(`announcements/${id}`, { version: '1', value: {
+      title: id, body: id, segment, active: true, createdAt: now.toISOString(), expiresAt: '2026-12-01T00:00:00Z',
+    } });
+    expect((await service.announcements(auth)).announcements.map(a => a.title)).toEqual(['legacy']);
+    expect((await service.heartbeat(auth)).announcements.map(a => a.title)).toEqual(['legacy']);
+    expect((await service.announcements(auth, true)).announcements.map(a => a.title)).toEqual(['legacy', 'mixed', 'personal']);
+    const heartbeat = await service.heartbeat(auth, undefined, undefined, undefined, undefined, undefined, undefined, true, undefined, true);
+    expect(heartbeat.announcements.map(a => a.title)).toEqual(['legacy', 'mixed', 'personal']);
+  });
   it('accepts launcher usage only from the measured schema and resets support for old reports', async () => {
     const db = new MemoryDb();
     const service = new MemberService(db, () => new Date('2026-10-11T00:00:00Z'));

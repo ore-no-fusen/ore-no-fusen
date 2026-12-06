@@ -2,6 +2,7 @@ import { FeedbackRequestError, hashSecretToken, safeEqualHash } from '../../feed
 import type { MemberDatabase, Row } from './database';
 import { createFeedbackConversationStore } from '../../feedback/lib/store';
 import { randomBytes } from 'node:crypto';
+import { isIndividualAudience, parseAudienceConditions, serverAudienceMatch } from '../../../../lib/announcement-audience.mjs';
 
 export type Member = { memberId: string; generalNumber: number; analyticsSubject: string; paidNumber: number | null; billingLinkStatus: 'not_connected'; registeredAt: string; secretHash: string; lastSeenAt?: string; lastSeenTimestamp?: string; firstRealUseAt?: string; measurementStartedAt?: string; appVersion?: string; usageSchema?: number; usageWeek?: string; usageFeatures?: string[]; usageConsent?: boolean | null; usageConsentStatus?: 'unknown' | 'not_presented' | 'unanswered' | 'postponed' | 'granted' | 'denied'; usageOpenMinutes?: number; partnerStars?: number; partnerLastStarWeek?: string };
 type UsageFeatureCount = {count:number;activeDays:string[];lastUsedDay:string;firstUsedAt?:string|null;lastUsedAt?:string|null};
@@ -54,7 +55,14 @@ function usageSnapshot(week: unknown, features: unknown, consent: unknown, openM
   return { schema: (schema ?? 1) as number, week, features: [...new Set(features as string[])].sort(), consent, openMinutes: openMinutes as number | undefined };
 }
 
-function matchesServerAudience(segment: string, number: number): boolean {
+function matchesServerAudience(segment: string, number: number, supportsConditions = false): boolean {
+  if (segment.startsWith('and:')) {
+    if (!supportsConditions) return false;
+    return parseAudienceConditions(segment)?.every(condition => {
+      const matches = serverAudienceMatch(condition.segment, number);
+      return matches === null || matches !== condition.exclude;
+    }) ?? false;
+  }
   if (segment === 'all' || segment === 'feature_active' || segment === 'feature_inactive') return true;
   if (segment === 'iphone_week_unused') return true;
   if (segment === 'postponed' || segment === 'not_presented' || segment === 'unanswered' || segment === 'disabled') return true;
@@ -114,7 +122,7 @@ export class MemberService {
       paidNumber: member.value.paidNumber,
     };
   }
-  async heartbeat(auth: Credentials, week?: unknown, features?: unknown, consent?: unknown, openMinutes?: unknown, appVersion?: unknown, usageSchema?: unknown, includeAnnouncements = true, reads?: unknown) {
+  async heartbeat(auth: Credentials, week?: unknown, features?: unknown, consent?: unknown, openMinutes?: unknown, appVersion?: unknown, usageSchema?: unknown, includeAnnouncements = true, reads?: unknown, supportsConditions = false) {
     if (appVersion !== undefined && (typeof appVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(appVersion) || appVersion.length > 32)) {
       throw new FeedbackRequestError('Invalid app version', 400);
     }
@@ -143,14 +151,14 @@ export class MemberService {
     let acknowledgedReads: string[] | undefined;
     if (reads !== undefined && this.db.createReceipts) {
       try {
-        acknowledgedReads = await this.saveAnnouncementReads(member.value, reads);
+        acknowledgedReads = await this.saveAnnouncementReads(member.value, reads, supportsConditions);
       } catch {
         // The member report succeeded. Unacknowledged receipts stay pending on the PC.
       }
     }
-    return { acknowledgedReads, lastSeenAt: today, announcements: includeAnnouncements ? await this.announcementsFor(member.value) : [] };
+    return { acknowledgedReads, lastSeenAt: today, announcements: includeAnnouncements ? await this.announcementsFor(member.value, supportsConditions) : [] };
   }
-  private async saveAnnouncementReads(member: Member, input: unknown) {
+  private async saveAnnouncementReads(member: Member, input: unknown, supportsConditions: boolean) {
     if (!Array.isArray(input) || input.length === 0 || input.length > 20) return [];
     const now = this.now().getTime();
     const retentionMs = 90 * 86_400_000;
@@ -166,7 +174,7 @@ export class MemberService {
     })));
     const changes = letters.flatMap(({ id, displayedAt, row }) => {
       const letter = row?.value;
-      if (!letter || letter.segment.startsWith('member:') || !matchesServerAudience(letter.segment, member.generalNumber)
+      if (!letter || isIndividualAudience(letter.segment) || !matchesServerAudience(letter.segment, member.generalNumber, supportsConditions)
           || Date.parse(letter.createdAt) < Date.parse(member.registeredAt) || Date.parse(letter.createdAt) > Date.parse(displayedAt)) return [];
       return [{
         path: `announcements/${id}/announcement_reads/${member.generalNumber}`,
@@ -181,11 +189,11 @@ export class MemberService {
     return [...reads.keys()].filter(id => !attempted.has(id) || savedIds.has(id));
   }
 
-  async announcements(auth: Credentials) {
+  async announcements(auth: Credentials, supportsConditions = false) {
     const member = await this.authenticate(auth);
-    return { announcements: await this.announcementsFor(member.value) };
+    return { announcements: await this.announcementsFor(member.value, supportsConditions) };
   }
-  private async announcementsFor(member: Pick<Member, 'generalNumber' | 'registeredAt'>) {
+  private async announcementsFor(member: Pick<Member, 'generalNumber' | 'registeredAt'>, supportsConditions: boolean) {
     type Announcement = {
       title: string; body: string; segment: string;
       active: boolean; createdAt: string; expiresAt: string;
@@ -203,7 +211,7 @@ export class MemberService {
         // to a new member, including through the legacy heartbeat endpoint.
         && Date.parse(r.value.createdAt) >= registeredAt
         && Date.parse(r.value.createdAt) <= now
-        && matchesServerAudience(r.value.segment, member.generalNumber))
+        && matchesServerAudience(r.value.segment, member.generalNumber, supportsConditions))
       .map(r => ({
         id: r.path.split('/').pop()!,
         title: r.value.title,

@@ -337,6 +337,17 @@ test('投稿後の一覧更新でタイトル・宛先・本文を表示し、HT
     await page.getByRole('button', { name: 'お便り', exact: true }).click();
     await page.locator('#announcementHistory summary').filter({ hasText: '確認用' }).waitFor();
     await page.locator('#announcementHistory').getByText('配信停止中').waitFor({ state: 'attached' });
+    await page.getByRole('button', { name: '条件を追加' }).click();
+    const second = page.locator('[data-audience-condition]').nth(1);
+    await second.getByRole('combobox', { name: '宛先の条件' }).selectOption('feature_active');
+    await second.getByRole('combobox', { name: '条件に合う人／それ以外' }).selectOption('exclude');
+    await page.getByPlaceholder('タイトル').fill('複数条件のお便り');
+    await page.getByPlaceholder('Markdown本文').fill('本文');
+    await page.getByRole('button', { name: '投稿する' }).click();
+    await page.locator('#announcementHistory summary').filter({ hasText: '複数条件のお便り' }).click();
+    assert.equal(letters[1].segment, 'and:v1:+all,-feature_active');
+    assert.match(await page.locator('#announcementHistory').innerText(), /全会員 かつ 使った機能が分かる.*を除く/);
+    assert.equal(await page.locator('[data-audience-condition]').count(), 1);
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

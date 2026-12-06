@@ -539,6 +539,9 @@ pub fn member_needs_sync(state:State<'_,Mutex<AppState>>)->Result<bool,String>{l
 
 async fn post(client:&reqwest::Client,base:&str,operation:&str,member:&MemberLocal,mut body:serde_json::Value)->Result<serde_json::Value,String>{
     body["memberId"]=member.member_id.clone().into();body["secretToken"]=member.secret.clone().into();body["environment"]=environment().into();
+    if matches!(operation, "heartbeat" | "announcements") {
+        body["announcementAudienceVersion"] = 1.into();
+    }
     let response=client.post(format!("{base}/{operation}")).json(&body).send().await.map_err(|_|"Member network unavailable")?;
     if !response.status().is_success(){return Err(format!("Member request failed ({})",response.status().as_u16()));}response.json().await.map_err(|_|"Invalid member response".into())
 }
@@ -637,9 +640,56 @@ fn matches_segment(segment: &str, member: &MemberLocal, current_week: &str, cons
     }
 }
 
+fn audience_conditions(segment: &str) -> Option<Vec<(bool, &str)>> {
+    if segment.len() > 512 {
+        return None;
+    }
+    let terms = segment.strip_prefix("and:v1:")?.split(',').collect::<Vec<_>>();
+    if terms.len() > 8 {
+        return None;
+    }
+    terms.into_iter().map(|term| {
+        let (exclude, key) = if let Some(key) = term.strip_prefix('-') {
+            (true, key)
+        } else {
+            (false, term.strip_prefix('+')?)
+        };
+        let valid = match key {
+            "all" | "veteran" | "newcomer" | "feature_active" | "feature_inactive"
+            | "iphone_week_unused" | "postponed" | "not_presented" | "unanswered" | "disabled" => true,
+            _ => key.strip_prefix("feature_week_used:")
+                .or_else(|| key.strip_prefix("feature_week_unused:"))
+                .is_some_and(|feature| FEATURES.contains(&feature))
+                || key.strip_prefix("member:").is_some_and(|number| {
+                    number.parse::<u64>().is_ok_and(|n| (10000..=9_007_199_254_740_991).contains(&n) && n.to_string() == number)
+                }),
+        };
+        valid.then_some((exclude, key))
+    }).collect()
+}
+
+fn matches_announcement_audience(segment: &str, member: &MemberLocal, current_week: &str, consent: Option<bool>) -> bool {
+    if !segment.starts_with("and:") {
+        return matches_segment(segment, member, current_week, consent);
+    }
+    audience_conditions(segment).is_some_and(|conditions| conditions.into_iter().all(|(exclude, key)| {
+        let matches = if key == "veteran" {
+            member.general_number.is_some_and(|number| (10000..10050).contains(&number))
+        } else {
+            matches_segment(key, member, current_week, consent)
+        };
+        matches != exclude
+    }))
+}
+
+fn is_individual_audience(segment: &str) -> bool {
+    segment.starts_with("member:") || audience_conditions(segment)
+        .is_some_and(|conditions| conditions.into_iter().any(|(exclude, key)| !exclude && key.starts_with("member:")))
+}
+
 fn new_announcements(member: &MemberLocal, announcements: Vec<AnnouncementPayload>, current_week: &str, consent: Option<bool>) -> Vec<AnnouncementPayload> {
     announcements.into_iter()
-        .filter(|a| matches_segment(&a.segment, member, current_week, consent)
+        .filter(|a| matches_announcement_audience(&a.segment, member, current_week, consent)
                     && !member.announcements.iter().any(|saved| saved.id == a.id))
         .collect()
 }
@@ -670,7 +720,7 @@ pub fn member_mark_announcement_displayed(id: String, state: State<'_, Mutex<App
     let mut guard = state.lock().map_err(|_| "State unavailable")?;
     let Some(member) = guard.member.as_mut() else { return Ok(()); };
     if !member.announcement_reads_enabled || member.announcement_reads.contains_key(&id)
-        || !member.announcements.iter().any(|letter| letter.id == id && !letter.segment.starts_with("member:")) {
+        || !member.announcements.iter().any(|letter| letter.id == id && !is_individual_audience(&letter.segment)) {
         return Ok(());
     }
     let now = Utc::now();
@@ -995,6 +1045,28 @@ mod segment_tests {
         member.general_number = Some(10101);
         member.announcements.clear();
         assert!(new_announcements(&member, vec![letter], "2026-W39", Some(false)).is_empty());
+    }
+
+    #[test]
+    fn announcement_audience_and_includes_unconfirmed_people_only_for_exclusion() {
+        let week = "2026-W39";
+        let mut member = MemberLocal { general_number: Some(10000), ..Default::default() };
+        let expression = "and:v1:+all,-feature_active";
+        assert!(!matches_segment(expression, &member, week, None));
+        assert!(matches_announcement_audience(expression, &member, week, None));
+        assert!(matches_announcement_audience(expression, &member, week, Some(true)));
+        assert!(!matches_announcement_audience("and:v1:+feature_active", &member, week, Some(true)));
+        for bad in ["and:v1:+all,-bogus", "and:v1:+all,-feature_week_used:bogus", "and:v2:+all", "and:v1:"] {
+            assert!(!matches_announcement_audience(bad, &member, week, None));
+        }
+        let mut usage = WeeklyUsage::default();
+        usage.features.insert("note_edited".into(), FeatureCount::default());
+        member.weeks.insert(week.into(), usage);
+        assert!(!matches_announcement_audience(expression, &member, week, Some(true)));
+        assert!(matches_announcement_audience("and:v1:+feature_active,+veteran", &member, week, Some(true)));
+        assert!(!matches_announcement_audience("and:v1:+feature_active,-member:10000", &member, week, Some(true)));
+        assert!(is_individual_audience("and:v1:+member:10000,-disabled"));
+        assert!(!is_individual_audience("and:v1:-member:10000"));
     }
 
     #[test]

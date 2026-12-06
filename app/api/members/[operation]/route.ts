@@ -5,8 +5,8 @@ import { requireReportToken } from '../lib/report-auth';
 import { credentials, MemberService, publicMember } from '../lib/service';
 
 // Bump this version for each change to the deployed member API.
-// 1.1.0 adds the announcement interval and batched read receipts.
-const MEMBER_API_VERSION = '1.1.1';
+// 1.2.0 supports versioned announcement audience conditions.
+const MEMBER_API_VERSION = '1.2.0';
 function announcementIntervalMinutes() {
   const fallback = 1440;
   const raw = process.env.MEMBER_ANNOUNCEMENT_INTERVAL_MINUTES ?? '';
@@ -37,12 +37,13 @@ export async function POST(req: Request) {
       return NextResponse.json(result, { headers: responseHeaders });
     }
     const auth = credentials(body);
+    const supportsConditions = body.announcementAudienceVersion === 1;
     switch (operation) {
       case 'register': result = await service.register(auth); break;
       case 'status': result = publicMember((await service.authenticate(auth)).value); break;
       case 'link-conversation': result = await service.linkConversation(auth,body.conversationId,body.conversationSecret); break;
-      case 'heartbeat': result = await service.heartbeat(auth, body.week, body.features, body.consent, body.openMinutes, body.appVersion, body.usageSchema, body.includeAnnouncements !== false, process.env.MEMBER_ANNOUNCEMENT_READS_ENABLED === 'true' ? body.announcementReads : undefined); break;
-      case 'announcements': result = await service.announcements(auth); break;
+      case 'heartbeat': result = await service.heartbeat(auth, body.week, body.features, body.consent, body.openMinutes, body.appVersion, body.usageSchema, body.includeAnnouncements !== false, process.env.MEMBER_ANNOUNCEMENT_READS_ENABLED === 'true' ? body.announcementReads : undefined, supportsConditions); break;
+      case 'announcements': result = await service.announcements(auth, supportsConditions); break;
       case 'local-usage': result = await service.shareLocalUsage(auth, body.reporterId, body.counts, body.months); break;
       case 'usage': result = await service.recordUsage(auth, body.week, body.features, body.consent, body.openMinutes, body.usageSchema, body.history, body.reporterId, body.firstUseAt, body.consentStatus); break;
       default: throw new FeedbackRequestError('Not found', 404);

@@ -1,4 +1,5 @@
 import { fetchWithDeadline, withNetworkBudget } from '../lib/node-fetch-with-deadline.mjs';
+import { audiencePrefix, isIndividualAudience, maxAudienceConditions, parseAudienceConditions, serverAudienceMatch, validAudienceSegment } from '../lib/announcement-audience.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -248,6 +249,15 @@ function estimateAudience(members, item, now = new Date()) {
   const cutoff = Date.parse(item.createdAt);
   if (!members || !Number.isFinite(cutoff)) return null;
   const segment = item.segment;
+  if (segment.startsWith('and:')) {
+    const conditions = parseAudienceConditions(segment);
+    if (!conditions || conditions.some(({ segment }) => serverAudienceMatch(segment, 10000) === null)) return null;
+    return {
+      count: members.filter(member => Date.parse(member.registeredAt) <= cutoff
+        && conditions.every(({ segment, exclude }) => serverAudienceMatch(segment, member.generalNumber) !== exclude)).length,
+      checkedAt: now.toISOString(),
+    };
+  }
   const feature = segment.startsWith('feature_week_used:') ? segment.split(':')[1] : null;
   const reported = segment === 'feature_active' || Object.hasOwn(FEATURE_LABELS, feature);
   const week = isoWeek(now);
@@ -276,25 +286,40 @@ function loadNotes(file) {
   }
 }
 
-async function publishAnnouncement(token, title, body, audience = 'all', memberNumber = null, memberNumbers = new Set(), environment = 'production', featureName = null, members = null, snapshotAt = new Date()) {
-  const root = firestoreRoot(environment);
-  if (typeof title !== 'string' || !title.trim() || title.length > 120 || typeof body !== 'string' || !body.trim() || body.length > 10000) {
-    throw new Error('タイトル（120文字以内）と本文（10000文字以内）を入力してください');
-  }
-  const segments = new Set(['all', 'veteran', 'newcomer', 'feature_active', 'feature_inactive', 'iphone_week_unused', 'postponed', 'not_presented', 'unanswered', 'disabled']);
-  const features = new Set(Object.keys(FEATURE_LABELS));
-  let segment = audience;
+function audienceSegment(audience, memberNumber, featureName, memberNumbers) {
   if (audience === 'member') {
     const number = Number(memberNumber);
     if (!Number.isSafeInteger(number) || number < 10000 || String(number) !== String(memberNumber) || !memberNumbers.has(number)) {
       throw new Error('登録済みの会員番号を指定してください');
     }
-    segment = `member:${number}`;
-  } else if (audience === 'feature_week_used' || audience === 'feature_week_unused') {
-    if (!features.has(featureName)) throw new Error('対象の機能を選択してください');
-    segment = `${audience}:${featureName}`;
-  } else if (!segments.has(audience)) {
-    throw new Error('宛先を選択してください');
+    return `member:${number}`;
+  }
+  if (audience === 'feature_week_used' || audience === 'feature_week_unused') {
+    if (!Object.hasOwn(FEATURE_LABELS, featureName)) throw new Error('対象の機能を選択してください');
+    return `${audience}:${featureName}`;
+  }
+  if (typeof audience !== 'string' || audience.includes(':') || !validAudienceSegment(audience)) throw new Error('宛先を選択してください');
+  return audience;
+}
+
+async function publishAnnouncement(token, title, body, audience = 'all', memberNumber = null, memberNumbers = new Set(), environment = 'production', featureName = null, members = null, snapshotAt = new Date(), conditions) {
+  const root = firestoreRoot(environment);
+  if (typeof title !== 'string' || !title.trim() || title.length > 120 || typeof body !== 'string' || !body.trim() || body.length > 10000) {
+    throw new Error('タイトル（120文字以内）と本文（10000文字以内）を入力してください');
+  }
+  let segment;
+  if (conditions === undefined) {
+    segment = audienceSegment(audience, memberNumber, featureName, memberNumbers);
+  } else {
+    if (!Array.isArray(conditions) || !conditions.length || conditions.length > maxAudienceConditions) throw new Error('宛先条件を1〜8件指定してください');
+    const terms = conditions.map(condition => {
+      if (!condition || typeof condition.exclude !== 'boolean') throw new Error('宛先条件の指定が不正です');
+      const key = audienceSegment(condition.audience, condition.memberNumber, condition.featureName, memberNumbers);
+      return (condition.exclude ? '-' : '+') + key;
+    });
+    const expression = audiencePrefix + terms.join(',');
+    if (!parseAudienceConditions(expression)) throw new Error('宛先条件の指定が不正です');
+    segment = terms.length === 1 && terms[0].startsWith('+') ? terms[0].slice(1) : expression;
   }
   const createdAt = new Date();
   const expiresAt = new Date(createdAt.getTime() + 30 * 86400000);
@@ -538,7 +563,11 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         }
         const announcements = await fetchFirestoreAnnouncements(currentToken, environment);
         response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        response.end(JSON.stringify(announcements.map(item => item.audienceEstimate || !members ? item : { ...item, currentAudience: estimateAudience(members, item, snapshotAt) })));
+        response.end(JSON.stringify(announcements.map(item => ({
+          ...item,
+          individualAudience: isIndividualAudience(item.segment),
+          ...(item.audienceEstimate || !members ? {} : { currentAudience: estimateAudience(members, item, snapshotAt) }),
+        }))));
       } catch {
         response.writeHead(503); response.end();
       }
@@ -619,8 +648,8 @@ async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers =
         response.writeHead(200, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ stopped: true }));
       } else {
-        const { title, body, audience, memberNumber, featureName } = data;
-        const id = await publishAnnouncement(currentToken, title, body, audience, memberNumber, currentMemberNumbers, environment, featureName, members, snapshotAt);
+        const { title, body, audience, memberNumber, featureName, conditions } = data;
+        const id = await publishAnnouncement(currentToken, title, body, audience, memberNumber, currentMemberNumbers, environment, featureName, members, snapshotAt, conditions);
         response.writeHead(201, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ id }));
       }
@@ -1039,7 +1068,11 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
       <h2 class="text-lg font-bold">開発者からのお便り</h2>
         <p class="text-sm text-slate-400">公開後30日間有効。対応版のPCアプリは通常約24時間ごとに受信確認します。旧版や終了中の端末では反映時間が異なります。「配信中」は受信完了を示す表示ではありません。</p>
       <form id="announcementForm" class="space-y-3">
-        <label class="block text-sm text-slate-300" for="audience">宛先</label>
+        <fieldset class="space-y-2">
+        <legend class="text-sm text-slate-300">宛先</legend>
+        <p class="text-sm text-slate-300">すべての条件を満たす人に配信します（AND）。「それ以外」には、情報がなく該当するか判定できない人も含みます。</p>
+        <div id="audienceConditions" class="space-y-2">
+        <div class="space-y-2 rounded-lg border border-slate-600 p-3" data-audience-condition>
         <select id="audience" name="audience" required class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3">
           <option value="all">全会員</option>
           <option value="veteran">古参会員（番号10000〜10049）</option>
@@ -1055,6 +1088,10 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
           <option value="disabled">利用情報の送信がオフ</option>
           <option value="member">会員番号を指定</option>
         </select>
+        <select name="audienceMatch" aria-label="条件に合う人／それ以外" class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3">
+          <option value="include">条件に合う人</option>
+          <option value="exclude">それ以外の人</option>
+        </select>
         <select id="featureName" name="featureName" hidden class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3" aria-label="対象の機能">
           <option value="">機能を選択</option>
           <option value="note_created">付箋の作成</option>
@@ -1069,8 +1106,12 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
           <option value="outline_toggle">付箋の折りたたみ</option>
           <option value="image_attach">画像の添付</option>
         </select>
-        <p class="text-xs text-slate-400">機能利用別の宛先はPC内で判定します。機密の本文には使用しないでください。</p>
-        <input id="memberNumber" name="memberNumber" type="number" min="10000" step="1" placeholder="会員番号" hidden class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3">
+        <input id="memberNumber" name="memberNumber" type="number" min="10000" step="1" placeholder="会員番号" aria-label="会員番号" hidden class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3">
+        </div>
+        </div>
+        <button id="addAudienceCondition" type="button" class="rounded-lg border border-slate-500 px-3 py-2 text-sm">条件を追加</button>
+        <p class="text-xs text-slate-400">「それ以外」や複数条件の配信には、対応版の会員APIとPCアプリが必要です。機能・同意条件はPC内で判定するため、機密の本文には使用しないでください。</p>
+        </fieldset>
         <input name="title" required maxlength="120" placeholder="タイトル" class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3">
         <textarea name="body" required maxlength="10000" rows="8" placeholder="Markdown本文" class="w-full rounded-lg bg-slate-900 border border-slate-600 p-3"></textarea>
         <button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 font-semibold">投稿する</button>
@@ -1242,10 +1283,13 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
       });
     }
     const announcementForm = document.getElementById('announcementForm');
-    const audienceSelect = document.getElementById('audience');
-    const memberNumberInput = document.getElementById('memberNumber');
-    const featureNameInput = document.getElementById('featureName');
-    if (audienceSelect) audienceSelect.addEventListener('change', () => {
+    const audienceConditions = document.getElementById('audienceConditions');
+    const addAudienceCondition = document.getElementById('addAudienceCondition');
+    const firstAudienceCondition = audienceConditions?.firstElementChild;
+    function updateAudienceCondition(row) {
+      const audienceSelect = row.querySelector('[name=audience]');
+      const memberNumberInput = row.querySelector('[name=memberNumber]');
+      const featureNameInput = row.querySelector('[name=featureName]');
       const isMember = audienceSelect.value === 'member';
       memberNumberInput.hidden = !isMember;
       memberNumberInput.required = isMember;
@@ -1254,6 +1298,33 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
       featureNameInput.hidden = !isSpecificFeature;
       featureNameInput.required = isSpecificFeature;
       if (!isSpecificFeature) featureNameInput.value = '';
+    }
+    function bindAudienceCondition(row) {
+      const select = row.querySelector('[name=audience]');
+      select.setAttribute('aria-label', '宛先の条件');
+      select.addEventListener('change', () => updateAudienceCondition(row));
+      updateAudienceCondition(row);
+    }
+    if (firstAudienceCondition) bindAudienceCondition(firstAudienceCondition);
+    addAudienceCondition?.addEventListener('click', () => {
+      const row = firstAudienceCondition.cloneNode(true);
+      row.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+      row.querySelector('[name=audience]').value = 'all';
+      row.querySelector('[name=audienceMatch]').value = 'include';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'この条件を削除';
+      remove.className = 'rounded border border-slate-500 px-3 py-1 text-sm';
+      remove.addEventListener('click', () => {
+        row.remove();
+        addAudienceCondition.disabled = false;
+        addAudienceCondition.focus();
+      });
+      row.append(remove);
+      audienceConditions.append(row);
+      bindAudienceCondition(row);
+      row.querySelector('[name=audience]').focus();
+      addAudienceCondition.disabled = audienceConditions.childElementCount >= ${maxAudienceConditions};
     });
     const audienceLabels = {
       all: '全会員', veteran: '古参会員（番号10000〜10049）', newcomer: '新規会員（番号10100以降）',
@@ -1264,6 +1335,9 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
     };
     const featureLabels = ${JSON.stringify(FEATURE_LABELS)};
     function audienceText(segment) {
+      if (segment.startsWith('${audiencePrefix}')) return segment.slice(${audiencePrefix.length}).split(',')
+        .map(term => audienceText(term.slice(1)) + (term[0] === '-' ? ' を除く' : ''))
+        .join(' かつ ');
       if (audienceLabels[segment]) return audienceLabels[segment];
       if (segment.startsWith('member:')) return '会員番号 ' + segment.slice(7);
       if (segment.startsWith('feature_week_used:')) return '今週使用: ' + (featureLabels[segment.slice(18)] || segment.slice(18));
@@ -1279,7 +1353,7 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
     }
 
     function addAnnouncementReads(card, heading, announcement, loadCount) {
-      if (announcement.segment.startsWith('member:') || !/^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}$/.test(announcement.id)) return;
+      if (announcement.individualAudience || announcement.segment.startsWith('member:') || !/^[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}$/.test(announcement.id)) return;
       const count = document.createElement('p');
       count.className = 'mt-1 text-sm text-emerald-300';
       const rows = document.createElement('ul');
@@ -1385,12 +1459,20 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
       status.textContent = '投稿中…';
       try {
         const fields = new FormData(announcementForm);
-        const response = await fetchWithDeadline('/announcements', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': '__CSRF_TOKEN__' }, body: JSON.stringify({ title: fields.get('title'), body: fields.get('body'), audience: fields.get('audience'), memberNumber: fields.get('memberNumber'), featureName: fields.get('featureName') }) });
+        const conditions = [...audienceConditions.children].map(row => ({
+          audience: row.querySelector('[name=audience]').value,
+          exclude: row.querySelector('[name=audienceMatch]').value === 'exclude',
+          memberNumber: row.querySelector('[name=memberNumber]').value,
+          featureName: row.querySelector('[name=featureName]').value,
+        }));
+        const response = await fetchWithDeadline('/announcements', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': '__CSRF_TOKEN__' }, body: JSON.stringify({ title: fields.get('title'), body: fields.get('body'), conditions }) });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || '投稿に失敗しました');
         status.textContent = '投稿しました。ID: ' + result.id;
         announcementForm.reset();
-        audienceSelect.dispatchEvent(new Event('change'));
+        [...audienceConditions.children].slice(1).forEach(row => row.remove());
+        addAudienceCondition.disabled = false;
+        updateAudienceCondition(firstAudienceCondition);
         await loadAnnouncementHistory();
       } catch (error) { status.textContent = error.message; }
       finally { button.disabled = false; }

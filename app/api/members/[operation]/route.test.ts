@@ -31,8 +31,8 @@ describe('member API version', () => {
   it('publishes the running version without credentials or caching', async () => {
     const response = await GET(new Request('https://example.test/api/members/version'));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ version: '1.1.1' });
-    expect(response.headers.get('X-Member-API-Version')).toBe('1.1.1');
+    expect(await response.json()).toEqual({ version: '1.2.0' });
+    expect(response.headers.get('X-Member-API-Version')).toBe('1.2.0');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
@@ -42,14 +42,14 @@ describe('member API version', () => {
     const get = await GET(new Request(url));
     expect(get.status).toBe(405);
     expect(await get.json()).toEqual({ error: 'Method not allowed' });
-    expect(get.headers.get('X-Member-API-Version')).toBe('1.1.1');
+    expect(get.headers.get('X-Member-API-Version')).toBe('1.2.0');
     const post = await POST(new Request(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ environment: 'other' }),
     }));
     expect(post.status).toBe(400);
     expect(await post.json()).toEqual({ error: 'Wrong environment' });
-    expect(post.headers.get('X-Member-API-Version')).toBe('1.1.1');
+    expect(post.headers.get('X-Member-API-Version')).toBe('1.2.0');
   });
 });
 
@@ -64,10 +64,10 @@ describe('announcement interval configuration', () => {
       FIREBASE_PRIVATE_KEY: 'test', VERCEL_ENV: 'production', MEMBER_ENVIRONMENT: 'production',
       MEMBER_ANNOUNCEMENT_READS_ENABLED: 'false',
     })) vi.stubEnv(key, value);
-    const report = () => POST(new Request('https://example.test/api/members/heartbeat', {
+    const report = (announcementAudienceVersion?: unknown) => POST(new Request('https://example.test/api/members/heartbeat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ memberId: '123e4567-e89b-42d3-a456-426614174000', secretToken: 'a'.repeat(43),
-        environment: 'production', includeAnnouncements: false, announcementReads: [] }),
+        environment: 'production', includeAnnouncements: false, announcementReads: [], announcementAudienceVersion }),
     }));
     for (const [setting, expected] of [['', 1440], ['5', 1440], ['0', 1440], ['720', 720], ['2880', 2880], ['10081', 1440]] as const) {
       vi.stubEnv('MEMBER_ANNOUNCEMENT_INTERVAL_MINUTES', setting);
@@ -76,5 +76,10 @@ describe('announcement interval configuration', () => {
       expect(await response.json()).toMatchObject({ announcementIntervalMinutes: expected, announcementReadsEnabled: false });
     }
     expect(heartbeat.mock.calls.every(call => call[7] === false && call[8] === undefined)).toBe(true);
+    expect(heartbeat.mock.calls.every(call => call[9] === false)).toBe(true);
+    await report(1);
+    expect(heartbeat.mock.lastCall?.[9]).toBe(true);
+    await report('1');
+    expect(heartbeat.mock.lastCall?.[9]).toBe(false);
   });
 });
