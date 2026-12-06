@@ -46,7 +46,7 @@
     "css-tree": "3.1.0",
     "konva": "^10.2.3",
     "lucide-react": "^0.562.0",
-    "mermaid": "11.16.1",
+    "mermaid": "12.4.1",
     "next": "15.5.28",
     "next-pwa": "^5.6.0",
     "qrcode": "^1.5.4",
