@@ -77,9 +77,13 @@ flowchart LR
 |3-6|Vercel・iPhone PWA|PWA/Web変更を含む場合は、合格PreviewのソースSHA・PWA版・対象機能をCURRENTへ記録し、同じ実行ソースを本番環境設定で配信する。main保存やStore提出だけでPWA配信完了にしない。変更なしの場合も比較元と差分なしの根拠を残す。|
 |3-7|Vercel本番|本番URL・deployment ID・ソースSHA・画面とService WorkerのPWA版を照合する。Preview版と不一致・配信失敗なら未完了として保持する。旧deploymentと復帰手順を保全する。|
 |3-8|iPhone・完了判定|変更した操作を本番で確認する。Preview合格は候補の合格、本番の操作成功は配信確認として区別して記録する。データ消去やPWA再インストールを更新手順にせず、既存データを保持して更新確認する。本人確認待ちは未完了のまま残す。|
-|3-9|PC・リリース構成台帳|公開確認後、[台帳](../scripts/release-inventory.json)の先頭に確認日、Store版とMSIX版、Vercel本番・Previewの配信ID、PWA・API版、Workerの版・周期、Pagesの配信情報を記録する。変更なしは根拠を記し、再確認できない構成は前回確認日を明記する。Windows版を伴わない配信は先頭の構成と変更履歴を更新する。通常起動の「リリース構成」で反映を確認してから完了とする。|
+|3-9|PC・リリース構成台帳|対象の公開確認が揃ったら、Refresh release inventory ワークフローを一度実行し、確認できた変更を共有台帳に追記する。Windows版を公開したときは、STEP 3-5で確認済みのMSIX版を指定する。ダッシュボードは起動時と更新時に共有台帳を読み、取得できない場合は同梱の[台帳](../scripts/release-inventory.json)を表示する。WorkerやPagesの更新は既存の確認記録に追加する。変更なしは根拠を記し、再確認できない構成は前回確認日を明記する。Windows版を伴わない配信は先頭の構成と変更履歴を更新する。通常起動の「リリース構成」で、起動・手動更新時に読み取る「このPCのMicrosoft Store版」と台帳のWindows版が一致することを確認してから完了とする。|
 
 候補確定後に修正・実機合格が追加された場合、その修正を含む本番配信案件をCURRENTとACTIVEに残す。「develop統合・Preview合格・作業ツリー整理」だけで案件全体を完了にしない。採用した変更ごとに配信先（Store／Vercel）と到達版を対応させ、すべての対象の公開確認が揃ってからリリース完了を報告する。
+
+### 共有台帳の初回設定
+
+STEP 3-9で `gh workflow run release-inventory.yml --ref main -f store_msix_version=6.4.1.0` を実行する（版はSTEP 3-5で確認した値に置き換える）。Store版を伴わない配信は版の指定を省略する。Vercelの照会には対象チームの `VERCEL_TOKEN` をGitHub Actions Secretsに設定する。台帳は `release-inventory` ブランチへ保存する。実行が成功し、ダッシュボードに今回の版が反映されたことを確認する。定期実行は行わない。
 
 ## 5. 保存先・リンク
 

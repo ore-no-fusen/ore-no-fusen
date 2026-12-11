@@ -28,6 +28,11 @@ export function readPublishedStoreVersion(submission) {
 }
 
 async function getStoreVersion() {
+  const confirmed = process.env.CONFIRMED_STORE_MSIX_VERSION?.trim();
+  if (confirmed) {
+    if (!packageVersion.test(confirmed)) throw new Error('Store版は4桁構成で指定してください');
+    return { version: confirmed, pending: false, checkedByRelease: true };
+  }
   const { STORE_TENANT_ID: tenant, STORE_CLIENT_ID: client, STORE_CLIENT_SECRET: secret } = process.env;
   if (!tenant || !client || !secret) throw new Error('Partner Center照会の認証が未設定');
   const token = await (await request('https://login.microsoftonline.com/' + encodeURIComponent(tenant) + '/oauth2/token', {
@@ -70,16 +75,18 @@ async function getWebDeployment() {
   return { ...first, apiVersion, pwaVersion, previewDeployment };
 }
 
-export function updateInventory(inventory, storeVersion, web, date) {
+export function updateInventory(inventory, storeVersion, web, date, checkedByRelease = false) {
   const previous = inventory.snapshots[0];
   const latest = structuredClone(previous);
   const changes = [];
   const find = name => latest.components.find(component => component.name === name);
   const store = find('Windowsアプリ');
   const version = storeVersion?.split('.').slice(0, 3).join('.');
-  if (version && store.version !== version + ' / MSIX ' + storeVersion) {
+  const currentMsix = store.version.match(/MSIX (\d+\.\d+\.\d+\.\d+)$/)?.[1];
+  const versionOrder = storeVersion?.localeCompare(currentMsix ?? '', 'en', { numeric: true });
+  if (version && versionOrder > 0) {
     latest.windows = version;
-    Object.assign(store, { version: version + ' / MSIX ' + storeVersion, revision: '未確認', notes: date + ' Partner Centerで公開済みx64版を確認。' });
+    Object.assign(store, { version: version + ' / MSIX ' + storeVersion, revision: '未確認', notes: date + (checkedByRelease ? ' リリース手順のStore公開確認に基づき記録。' : ' Partner Centerで公開済みx64版を確認。') });
     changes.push({ date, target: 'Windows', record: 'Store公開版 ' + storeVersion + ' を確認。' });
   }
 
@@ -110,6 +117,8 @@ export function updateInventory(inventory, storeVersion, web, date) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const confirmed = process.env.CONFIRMED_STORE_MSIX_VERSION?.trim();
+  if (confirmed && !packageVersion.test(confirmed)) throw new Error('Store版は 6.4.1.0 のように4つの数値で指定してください');
   const file = process.argv[2] ?? fileURLToPath(new URL('./release-inventory.json', import.meta.url));
   const current = JSON.parse(await readFile(file, 'utf8'));
   const [store, web] = await Promise.allSettled([getStoreVersion(), getWebDeployment()]);
@@ -119,7 +128,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if ([store, web].every(result => result.status === 'rejected')) process.exitCode = 1;
   else {
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', dateStyle: 'short' }).format(new Date());
-    let next = updateInventory(current, store.value?.version, web.value, date);
+    let next = updateInventory(current, store.value?.version, web.value, date, store.value?.checkedByRelease);
     if (store.value && Boolean(current.storePending) !== store.value.pending) next = { ...next, storePending: store.value.pending };
     if (next !== current) {
       const temp = file + '.' + process.pid + '.tmp';

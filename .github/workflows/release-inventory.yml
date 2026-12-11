@@ -2,8 +2,11 @@ name: Refresh release inventory
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '23 * * * *'
+    inputs:
+      store_msix_version:
+        description: '公開確認済みのStore MSIX版（Webのみの場合は空欄）'
+        type: string
+        required: false
 
 permissions:
   contents: write
@@ -40,6 +43,7 @@ jobs:
       - name: Verify published versions
         env:
           INVENTORY_DIR: ${{ steps.inventory.outputs.directory }}
+          CONFIRMED_STORE_MSIX_VERSION: ${{ inputs.store_msix_version }}
           STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
           STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
