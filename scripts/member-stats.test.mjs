@@ -949,7 +949,7 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
 });
 
 test('リリース構成タブにWindows・PWA・API・Workerと配信履歴を表示する', async () => {
-  const html = generateHtml([], 0, 0, 0, 0, [], [], '2026/11/26', { today: 0, week: 0, unknown: 0 }, false);
+  const html = generateHtml([], 0, 0, 0, 0, [], [], '2026/11/26', { today: 0, week: 0, unknown: 0 }, false, 'production', undefined, undefined, '6.4.1.0');
   const { server, url } = await serveDashboard(html, 'test-token', false, new Set(), 'production', null, 0);
   let browser;
   try {
@@ -964,6 +964,8 @@ test('リリース構成タブにWindows・PWA・API・Workerと配信履歴を�
     assert.equal(await panel.isVisible(), false);
     await page.getByRole('button', { name: 'リリース構成', exact: true }).click();
     await panel.getByRole('heading', { name: 'リリース構成台帳' }).waitFor();
+    assert.match(await panel.locator('#installed-store-version').textContent(), /Windows 6\.4\.1 \/ MSIX 6\.4\.1\.0/);
+    assert.match(await panel.locator('#installed-store-version').textContent(), /台帳のWindows確認記録は 6\.3\.1/);
     const contents = await panel.textContent();
     assert.match(contents, /MSIX 6\.3\.0\.0/);
     assert.match(contents, /6\.2\.2-pwa\.3/);
@@ -971,7 +973,7 @@ test('リリース構成タブにWindows・PWA・API・Workerと配信履歴を�
     assert.match(contents, /毎分トリガー停止/);
     assert.match(contents, /全件読みを解消/);
     const latest = panel.locator(':scope > details').first();
-    assert.match(await latest.textContent(), /最新の確認記録.*Windows 6\.3\.1/s);
+    assert.match(await latest.textContent(), /台帳の最新確認記録.*Windows 6\.3\.1/s);
     assert.match(await latest.textContent(), /MSIX 6\.3\.1\.0.*会員API 1\.1\.1.*15分/s);
     await latest.getByText('Vercel APIの内訳（14ルート）', { exact: true }).click();
     await latest.getByText('/api/siri-send', { exact: true }).waitFor();

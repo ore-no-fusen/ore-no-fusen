@@ -1,15 +1,43 @@
 import fs from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const run = promisify(execFile);
+
+export async function readInstalledStoreVersion() {
+  if (process.platform !== 'win32') return null;
+  try {
+    const { stdout } = await run('powershell.exe', [
+      '-NoProfile', '-NonInteractive', '-Command',
+      "$ErrorActionPreference = 'Stop'; Get-AppxPackage -Name 'ONFStudios.FUSEN' | ForEach-Object { $_.Version.ToString() }",
+    ], { timeout: 8000, windowsHide: true });
+    const version = stdout.trim();
+    return /^\d+\.\d+\.\d+\.\d+$/.test(version) ? version : null;
+  } catch {
+    return null;
+  }
+}
 
 const escapeText = value => String(value).replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-export function renderReleaseInventory() {
+export function renderReleaseInventory(installedStoreVersion = null) {
   const { snapshots } = JSON.parse(fs.readFileSync(new URL('./release-inventory.json', import.meta.url), 'utf8'));
+  const windowsVersion = installedStoreVersion?.split('.').slice(0, 3).join('.');
+  const installed = windowsVersion
+    ? 'Windows ' + escapeText(windowsVersion) + ' / MSIX ' + escapeText(installedStoreVersion)
+    : '取得できませんでした';
+  const recordedVersion = snapshots[0]?.windows;
+  const hasDifferentVersion = windowsVersion && recordedVersion && windowsVersion !== recordedVersion;
   return `<section data-dashboard-group="releases" class="glass p-6 rounded-2xl shadow-xl space-y-5" hidden>
     <h2 class="text-lg font-bold">リリース構成台帳</h2>
     <p class="text-sm text-slate-300">Windowsのリリースに対応する稼働版の確認記録です。Web・PWA・APIは同じVercelデプロイに含まれます。外部APIやWorkerの設定だけを変えた日も記録します。</p>
+    <div class="rounded-xl border border-slate-700 p-4 text-sm" id="installed-store-version">
+      <strong>このPCのMicrosoft Store版</strong> <span class="ml-2 font-semibold">${installed}</span>
+      ${hasDifferentVersion ? '<p class="mt-2 text-amber-300">台帳のWindows確認記録は ' + escapeText(recordedVersion) + ' です。</p>' : ''}
+    </div>
     ${snapshots.map((snapshot, index) => `<details class="rounded-xl border border-slate-700 p-4" ${index === 0 ? 'open' : ''}>
-      <summary class="cursor-pointer font-semibold">${index === 0 ? '最新の確認記録 · ' : ''}Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} 確認</span></summary>
+      <summary class="cursor-pointer font-semibold">${index === 0 ? '台帳の最新確認記録 · ' : ''}Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} 確認</span></summary>
       <div class="overflow-x-auto mt-3">
         <table class="w-full text-left text-sm">
           <caption class="sr-only">確認した配信先と版</caption>

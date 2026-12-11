@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
-import { renderReleaseInventory } from './release-inventory.mjs';
+import { readInstalledStoreVersion, renderReleaseInventory } from './release-inventory.mjs';
 import { fetchVercelStorageUsage } from './vercel-storage-usage.mjs';
 import { fetchVercelCpuScreen } from './vercel-cpu-screen.mjs';
 import { fileURLToPath } from 'node:url';
@@ -818,7 +818,7 @@ async function fetchGa4Data(token) {
   return { webUsage, webAccess, dauData, eventData, featData, weeklyFeatureData, weeklyFeatureError: weeklyFeatureRes.ok ? null : `GA4 weekly feature report unavailable (HTTP ${weeklyFeatureRes.status})` };
 }
 
-function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, canPublish, environment = 'production', featureStats = featureUsageStats([]), comparison = buildUsageComparison([],[])) {
+function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, canPublish, environment = 'production', featureStats = featureUsageStats([]), comparison = buildUsageComparison([],[]), installedStoreVersion = null) {
   firestoreRoot(environment);
   const environmentLabel = environment === 'development' ? '開発環境' : '本番環境';
   const analyticsLabel = environment === 'development' ? 'GA4 集計なし' : `GA4 プロパティ: ${propertyId}`;
@@ -950,7 +950,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
       </div>
     </section>
 
-    ${renderReleaseInventory()}
+    ${renderReleaseInventory(installedStoreVersion)}
 
     <!-- Metric Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -1748,14 +1748,16 @@ async function collectStatsData(environment, canPublish) {
       users: parseInt(r.metricValues[1].value, 10)
     }));
 
+  const installedStoreVersion = await readInstalledStoreVersion();
+
   // Write static HTML
   const outDir = path.resolve(rootDir, 'my');
   if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
   const htmlPath = path.resolve(outDir, environment === 'development' ? 'member_stats.development.html' : 'member_stats.html');
-  const staticHtml = generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, false, environment, featureStats,comparison);
+  const staticHtml = generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, false, environment, featureStats,comparison, installedStoreVersion);
   fs.writeFileSync(htmlPath, staticHtml, 'utf8');
 
-  const html = canPublish ? generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, true, environment, featureStats,comparison) : staticHtml;
+  const html = canPublish ? generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, true, environment, featureStats,comparison, installedStoreVersion) : staticHtml;
 
   return {
     html,
