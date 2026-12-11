@@ -52,16 +52,12 @@ export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeri
   const fetchedAt = now.toISOString();
 
   const daily = new Map();
-  const cpuDays = new Set();
   for (const line of jsonl.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const row = JSON.parse(line);
     const [id, unit, multiplier] = usageServices.get(row.ServiceName) ?? [];
     const start = Date.parse(row.ChargePeriodStart);
     if (!Number.isFinite(start) || start < period.from || start >= period.to || start > now.getTime()) continue;
-    if (row.ServiceName === 'Fluid Active CPU' && Number.isFinite(row.ConsumedQuantity)) {
-      cpuDays.add(start);
-    }
     if (!id || row.ConsumedUnit !== unit || !Number.isFinite(row.ConsumedQuantity)
       || row.ConsumedQuantity < 0) continue;
     const end = Date.parse(row.ChargePeriodEnd);
@@ -79,7 +75,7 @@ export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeri
     // For deployment/function storage Vercel can emit a zero placeholder
     // for the newest interval before publishing the actual capacity.
     if (capacity && id !== 'blobStorage' && used === 0) continue;
-      const existing = usage[id];
+    const existing = usage[id];
     usage[id] = {
       used: capacity ? used : (existing?.used ?? 0) + used,
       recordedAt,
@@ -88,7 +84,7 @@ export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeri
       ...(capacity ? {} : {
         periodStart: new Date(period.from).toISOString(),
         periodEnd: new Date(period.to).toISOString(),
-        coverageComplete: period.completedDays.every(day => cpuDays.has(day)),
+        coverageComplete: period.completedDays.every(day => daily.has(id + ':' + day)),
         dataStart: existing?.dataStart ?? recordedAt,
         ...(Number.isFinite(end) ? { latestBucketEnd: new Date(end).toISOString() } : {}),
       }),
@@ -97,11 +93,16 @@ export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeri
   return usage;
 }
 
-export async function fetchVercelStorageUsage() {
+export async function readVercelToken() {
   const auth = path.join(process.env.APPDATA ?? '', 'com.vercel.cli', 'Data', 'auth.json');
   const token = process.env.VERCEL_TOKEN || (process.env.APPDATA
     ? JSON.parse((await readFile(auth, 'utf8')).replace(/^\uFEFF/, '')).token : null);
   if (!token) throw new Error('Vercel login is unavailable');
+  return token;
+}
+
+export async function fetchVercelStorageUsage() {
+  const token = await readVercelToken();
   const now = new Date();
   const headers = { Authorization: 'Bearer ' + token };
   const period = hobbyUsagePeriod(now);
