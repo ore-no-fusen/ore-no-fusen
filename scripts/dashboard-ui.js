@@ -231,7 +231,8 @@ function renderVercelUsage() {
     const officialCpu = saved?.source === 'vercel-cpu-screen' || saved?.source === 'vercel-cpu-live';
     const partial = (saved?.source === 'vercel' && Boolean(saved.periodStart) && saved.coverageComplete !== true)
       || (metric.id === 'activeCpu' && hasSavedValue && saved.coverageComplete !== true);
-    const ratio = !hasSavedValue || metric.limit === null ? null : used / metric.limit;
+    const partialCpu = metric.id === 'activeCpu' && partial;
+    const ratio = !hasSavedValue || metric.limit === null || partialCpu ? null : used / metric.limit;
     const warning = ratio !== null && ratio > 0.75;
     const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
     const dataEnd = Math.min(Date.parse(saved?.fetchedAt), Date.parse(saved?.latestBucketEnd ?? saved?.fetchedAt));
@@ -249,16 +250,16 @@ function renderVercelUsage() {
     for (const value of [
       hasSavedValue ? formatUsage(metric, used) + (partial ? '（一部）' : '') : '未取得',
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
-      ratio === null ? '—' : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition + (partial ? partialLabel : ''),
+      ratio === null ? (partialCpu ? '30日分が未取得' : '—') : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition + (partial ? partialLabel : ''),
       change.text,
       hasSavedValue
         ? officialCpu
-          ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
+          ? (saved.displayedPeriod || formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd)))
             + '（公式画面・直近30日）／' + (saved.source === 'vercel-cpu-live' ? '取得 ' : '転記 ') + formatVercelDate(recorded)
           : saved.source === 'vercel'
           ? (saved.periodEnd
             ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
-            : formatVercelDate(recorded) + ' 集計枠の開始') + '（公式Usage）'
+            : formatVercelDate(recorded) + ' 集計枠の開始') + (partial && saved.periodEnd ? '（公式Usageの照会範囲）' : '（公式Usage）')
           : formatVercelDate(recorded) + ' 手入力'
         : '更新ボタンで公式値を取得',
     ]) {

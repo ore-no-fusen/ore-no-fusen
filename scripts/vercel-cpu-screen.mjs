@@ -28,11 +28,12 @@ export async function fetchVercelCpuScreen(now = new Date()) {
   const browser = await openBrowser(true);
   try {
     const page = browser.pages()[0] ?? await browser.newPage();
-    page.setDefaultTimeout(6_000);
+    page.setDefaultTimeout(15_000);
     await page.goto(link.href, { waitUntil: 'domcontentloaded', timeout: 8_000 });
-    await page.getByRole('button', {
-      name: /^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} - [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2}$/,
-    }).waitFor();
+    await page.getByRole('button', { name: /^Time Range\s*Last 30 Days$/ }).waitFor();
+    const displayedPeriod = await page.getByText(
+      /^[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?\s*[–−-]\s*[A-Z][a-z]{2} \d{1,2}, \d{4}$/,
+    ).innerText();
     const legend = page.getByText('function', { exact: true }).locator('..');
     await legend.waitFor();
     const actual = new URL(page.url());
@@ -48,7 +49,7 @@ export async function fetchVercelCpuScreen(now = new Date()) {
     const used = readCpuScreenTotal((await legend.innerText()).trim().replace(/^function\s+/, ''));
     const fetchedAt = new Date().toISOString();
     return {
-      used, fetchedAt, recordedAt: fetchedAt, coverageComplete: true, source: 'vercel-cpu-live',
+      used, fetchedAt, recordedAt: fetchedAt, coverageComplete: true, source: 'vercel-cpu-live', displayedPeriod,
       periodStart: new Date(start).toISOString(), periodEnd: new Date(end).toISOString(),
     };
   } finally {

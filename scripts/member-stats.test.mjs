@@ -642,8 +642,8 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
     assert.match(await storage.innerText(), /公式Usage/);
     const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
-    assert.match(await cpu.innerText(), /49分.*一部.*20\.42%（取得分・約6\.7日間）.*取得.*2026\/12\/02/s);
-    assert.doesNotMatch(await cpu.innerText(), /5時間10分|上限超過/);
+    assert.match(await cpu.innerText(), /49分.*一部.*30日分が未取得.*取得.*2026\/12\/02/s);
+    assert.doesNotMatch(await cpu.innerText(), /5時間10分|20\.42%|上限超過/);
     assert.equal(await page.locator('#vercelUsageRows input').count(), 0);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
