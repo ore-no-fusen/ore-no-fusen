@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       store_msix_version:
-        description: '公開確認済みのStore MSIX版（Webのみの場合は空欄）'
+        description: '公開を決めたStore MSIX版（Webのみの場合は空欄）'
         type: string
         required: false
 
@@ -43,7 +43,7 @@ jobs:
       - name: Verify published versions
         env:
           INVENTORY_DIR: ${{ steps.inventory.outputs.directory }}
-          CONFIRMED_STORE_MSIX_VERSION: ${{ inputs.store_msix_version }}
+          DECIDED_STORE_MSIX_VERSION: ${{ inputs.store_msix_version }}
           STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
           STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
