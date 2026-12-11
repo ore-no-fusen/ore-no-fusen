@@ -52,14 +52,14 @@ export function renderReleaseInventory(installedStoreVersion = null, { snapshots
   const hasDifferentVersion = windowsVersion && recordedVersion && windowsVersion !== recordedVersion;
   return `<section data-dashboard-group="releases" class="glass p-6 rounded-2xl shadow-xl space-y-5" hidden>
     <h2 class="text-lg font-bold">リリース構成台帳</h2>
-    <p class="text-sm text-slate-300">Windowsのリリースに対応する稼働版の確認記録です。Web・PWA・APIは同じVercelデプロイに含まれます。外部APIやWorkerの設定だけを変えた日も記録します。</p>
+    <p class="text-sm text-slate-300">Windowsの公開決定と、各配信先の確認記録です。Web・PWA・APIは同じVercelデプロイに含まれます。外部APIやWorkerの設定だけを変えた日も記録します。</p>
     <div class="rounded-xl border border-slate-700 p-4 text-sm" id="installed-store-version">
       <strong>このPCのMicrosoft Store版</strong> <span class="ml-2 font-semibold">${installed}</span>
       ${hasDifferentVersion ? '<p class="mt-2 text-amber-300">台帳のWindows確認記録は ' + escapeText(recordedVersion) + ' です。</p>' : ''}
     </div>
-    ${storePending ? '<p class="text-sm text-amber-300">Store申請は公開待ちです。台帳には公開確認済みの版を表示しています。</p>' : ''}
+    ${storePending ? '<p class="text-sm text-amber-300">Store申請は公開待ちです。Store公開の確認は台帳の公開決定とは別に行います。</p>' : ''}
     ${snapshots.map((snapshot, index) => `<details class="rounded-xl border border-slate-700 p-4" ${index === 0 ? 'open' : ''}>
-      <summary class="cursor-pointer font-semibold">${index === 0 ? '台帳の最新確認記録 · ' : ''}Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} 確認</span></summary>
+      <summary class="cursor-pointer font-semibold">${snapshot.storeDecision ? (index === 0 ? '最新の公開決定 · ' : '公開決定 · ') : index === 0 ? '台帳の最新確認記録 · ' : ''}Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} ${snapshot.storeDecision ? '決定・Store公開未確認' : '確認'}</span></summary>
       <div class="overflow-x-auto mt-3">
         <table class="w-full text-left text-sm">
           <caption class="sr-only">確認した配信先と版</caption>
@@ -84,6 +84,6 @@ export function renderReleaseInventory(installedStoreVersion = null, { snapshots
       <h3 class="mt-4 font-semibold">このリリースに関連する変更</h3>
       <ul class="space-y-1 text-sm text-slate-300">${snapshot.changes.map(change => `<li>${escapeText(change.date)}　${escapeText(change.target)}　${escapeText(change.record)}</li>`).join('')}</ul>
     </details>`).join('')}
-    <p class="text-xs text-slate-400">新しいWindowsリリースでは、公開確認後にすべての構成の値を確認して記録を追加します。個別の修正は同じリリースの変更履歴に追記します。</p>
+    <p class="text-xs text-slate-400">Windowsの公開を決めた時点で記録を追加し、各配信先の状態は確認できた内容を表示します。個別の修正は同じリリースの変更履歴に追記します。</p>
   </section>`;
 }

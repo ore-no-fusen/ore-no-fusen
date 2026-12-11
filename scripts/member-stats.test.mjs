@@ -1107,4 +1107,11 @@ test('リリース構成台帳は公開済みStore版だけを反映し、同じ
   assert.equal(updated.snapshots[0].windows, '6.4.2');
   assert.equal(updated.snapshots[1].windows, '6.4.1');
   assert.equal(updateInventory(updated, '6.4.2.0', null, '2026-12-12'), updated);
+  const decision = updateInventory(current, '6.4.2.0', null, '2026-12-12', true);
+  assert.equal(decision.snapshots[0].windows, '6.4.2');
+  assert.equal(decision.snapshots[0].storeDecision, true);
+  assert.match(decision.snapshots[0].components[0].notes, /Store公開は未確認/);
+  assert.equal(updateInventory(decision, '6.4.1.0', null, '2026-12-12'), decision);
+  const confirmed = updateInventory(decision, '6.4.2.0', null, '2026-12-12');
+  assert.equal(confirmed.snapshots[0].storeDecision, false);
 });

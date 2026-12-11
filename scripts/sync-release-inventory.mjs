@@ -28,10 +28,10 @@ export function readPublishedStoreVersion(submission) {
 }
 
 async function getStoreVersion() {
-  const confirmed = process.env.CONFIRMED_STORE_MSIX_VERSION?.trim();
-  if (confirmed) {
-    if (!packageVersion.test(confirmed)) throw new Error('Store版は4桁構成で指定してください');
-    return { version: confirmed, pending: false, checkedByRelease: true };
+  const decided = process.env.DECIDED_STORE_MSIX_VERSION?.trim();
+  if (decided) {
+    if (!packageVersion.test(decided)) throw new Error('Store版は4桁構成で指定してください');
+    return { version: decided, releaseDecided: true };
   }
   const { STORE_TENANT_ID: tenant, STORE_CLIENT_ID: client, STORE_CLIENT_SECRET: secret } = process.env;
   if (!tenant || !client || !secret) throw new Error('Partner Center照会の認証が未設定');
@@ -75,7 +75,7 @@ async function getWebDeployment() {
   return { ...first, apiVersion, pwaVersion, previewDeployment };
 }
 
-export function updateInventory(inventory, storeVersion, web, date, checkedByRelease = false) {
+export function updateInventory(inventory, storeVersion, web, date, releaseDecided = false) {
   const previous = inventory.snapshots[0];
   const latest = structuredClone(previous);
   const changes = [];
@@ -84,10 +84,11 @@ export function updateInventory(inventory, storeVersion, web, date, checkedByRel
   const version = storeVersion?.split('.').slice(0, 3).join('.');
   const currentMsix = store.version.match(/MSIX (\d+\.\d+\.\d+\.\d+)$/)?.[1];
   const versionOrder = storeVersion?.localeCompare(currentMsix ?? '', 'en', { numeric: true });
-  if (version && versionOrder > 0) {
+  if (version && (versionOrder > 0 || (versionOrder === 0 && latest.storeDecision && !releaseDecided))) {
+    latest.storeDecision = releaseDecided;
     latest.windows = version;
-    Object.assign(store, { version: version + ' / MSIX ' + storeVersion, revision: '未確認', notes: date + (checkedByRelease ? ' リリース手順のStore公開確認に基づき記録。' : ' Partner Centerで公開済みx64版を確認。') });
-    changes.push({ date, target: 'Windows', record: 'Store公開版 ' + storeVersion + ' を確認。' });
+    Object.assign(store, { version: version + ' / MSIX ' + storeVersion, revision: versionOrder === 0 ? store.revision : '未確認', notes: date + (releaseDecided ? ' この版の公開を決定。Store公開は未確認。' : ' Partner Centerで公開済みx64版を確認。') });
+    changes.push({ date, target: 'Windows', record: releaseDecided ? 'Store版 ' + storeVersion + ' の公開を決定。' : 'Store公開版 ' + storeVersion + ' を確認。' });
   }
 
   const updateWeb = (name, versionLabel, revision, notes) => {
@@ -117,19 +118,19 @@ export function updateInventory(inventory, storeVersion, web, date, checkedByRel
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const confirmed = process.env.CONFIRMED_STORE_MSIX_VERSION?.trim();
-  if (confirmed && !packageVersion.test(confirmed)) throw new Error('Store版は 6.4.1.0 のように4つの数値で指定してください');
+  const decided = process.env.DECIDED_STORE_MSIX_VERSION?.trim();
+  if (decided && !packageVersion.test(decided)) throw new Error('Store版は 6.4.1.0 のように4つの数値で指定してください');
   const file = process.argv[2] ?? fileURLToPath(new URL('./release-inventory.json', import.meta.url));
   const current = JSON.parse(await readFile(file, 'utf8'));
   const [store, web] = await Promise.allSettled([getStoreVersion(), getWebDeployment()]);
   for (const [name, result] of [['Store', store], ['Vercel', web]]) {
-    console.log(name + (result.status === 'fulfilled' ? ' 公開内容を確認' : ' 未確認 ' + result.reason.message));
+    console.log(name + (result.status === 'fulfilled' ? (result.value?.releaseDecided ? ' 公開決定を受理' : ' 公開内容を確認') : ' 未確認 ' + result.reason.message));
   }
   if ([store, web].every(result => result.status === 'rejected')) process.exitCode = 1;
   else {
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', dateStyle: 'short' }).format(new Date());
-    let next = updateInventory(current, store.value?.version, web.value, date, store.value?.checkedByRelease);
-    if (store.value && Boolean(current.storePending) !== store.value.pending) next = { ...next, storePending: store.value.pending };
+    let next = updateInventory(current, store.value?.version, web.value, date, store.value?.releaseDecided);
+    if (typeof store.value?.pending === 'boolean' && Boolean(current.storePending) !== store.value.pending) next = { ...next, storePending: store.value.pending };
     if (next !== current) {
       const temp = file + '.' + process.pid + '.tmp';
       await writeFile(temp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx' });
