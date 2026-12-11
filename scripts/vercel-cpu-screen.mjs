@@ -46,8 +46,9 @@ async function readUsageGraph(browser, metric, now) {
     const displayedPeriod = await page.getByText(
       /^[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?\s*[–−-]\s*[A-Z][a-z]{2} \d{1,2}, \d{4}$/,
     ).innerText();
-    const legend = page.getByText('function', { exact: true }).locator('..').filter({ hasText: /function\s+\d/ });
+    const legend = page.getByText('function', { exact: true }).locator('..').filter({ hasText: /function\s*\d/ });
     await legend.waitFor();
+    await page.locator('body').filter({ hasText: 'All Projects' }).waitFor();
     const actual = new URL(page.url());
     if (actual.origin !== link.origin || actual.pathname !== link.pathname
       || actual.searchParams.get('from') !== String(start)
