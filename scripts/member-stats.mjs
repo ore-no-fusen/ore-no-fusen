@@ -7,7 +7,7 @@ import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readInstalledStoreVersion, renderReleaseInventory } from './release-inventory.mjs';
 import { fetchVercelStorageUsage } from './vercel-storage-usage.mjs';
-import { fetchVercelCpuScreen } from './vercel-cpu-screen.mjs';
+import { fetchVercelUsageScreens } from './vercel-cpu-screen.mjs';
 import { fileURLToPath } from 'node:url';
 import { buildUsageComparison, ANALYSIS_FEATURES } from './member-usage-analysis.mjs';
 
@@ -474,16 +474,18 @@ async function checkVercelAvailability() {
   }));
 }
 
-async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined, members = null, notesFile = path.join(rootDir, 'my', 'member-dashboard-notes-' + environment + '.json'), refreshStorage = openBrowser ? fetchVercelStorageUsage : async () => null, refreshCpu = openBrowser ? fetchVercelCpuScreen : async () => null) {
+async function serveDashboard(html, dbToken, openBrowser = true, memberNumbers = new Set(), environment = 'production', refreshFn = null, port = undefined, members = null, notesFile = path.join(rootDir, 'my', 'member-dashboard-notes-' + environment + '.json'), refreshStorage = openBrowser ? fetchVercelStorageUsage : async () => null, refreshUsageScreens = openBrowser ? fetchVercelUsageScreens : async () => null) {
   let usageRequest;
   const refreshUsage = () => {
     usageRequest ??= Promise.allSettled([
       Promise.resolve().then(refreshStorage),
-      Promise.resolve().then(refreshCpu),
-    ]).then(([storage, cpu]) => ({
-      storage: storage.status === 'fulfilled' ? storage.value : null,
-      cpu: cpu.status === 'fulfilled' ? cpu.value : null,
-    })).finally(() => { usageRequest = undefined; });
+      Promise.resolve().then(refreshUsageScreens),
+    ]).then(([billing, screens]) => {
+      const { activeCpu: cpu = null, ...graphUsage } = screens.status === 'fulfilled' ? screens.value ?? {} : {};
+      const billingUsage = billing.status === 'fulfilled' ? billing.value : null;
+      const storage = Object.keys(graphUsage).length ? { ...billingUsage, ...graphUsage } : billingUsage;
+      return { storage, cpu };
+    }).finally(() => { usageRequest = undefined; });
     return usageRequest;
   };
   firestoreRoot(environment);
@@ -934,8 +936,8 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
           <a class="text-sky-300 underline" href="https://vercel.com/uch54s-projects/ore-no-fusen/observability/vercel-functions" target="_blank" rel="noopener noreferrer">関数別の使用状況を開く</a>
         </div>
       </div>
-      <p class="text-sm text-slate-400 mb-2">このタブを初めて開いたときにVercelの使用量を取得します。「最新状態に更新」で再取得できます。</p>
-      <p class="text-sm text-slate-400 mb-2">「取得分」の使用率は、取得できた使用量をHobbyの無料枠と比べた値です。日数は取得データの最初から最後までの期間で、直近30日の合計には未取得分も加わります。</p>
+      <p class="text-sm text-slate-400 mb-2">ダッシュボードを開いたときにVercelの使用量を取得します。「最新状態に更新」で再取得できます。</p>
+      <p class="text-sm text-slate-400 mb-2">使用率はHobbyの無料枠に対する割合です。集計項目は30日分を確認できた場合に表示し、保存容量は取得できた最新の容量を使います。</p>
       <p id="vercelUsageFeedback" data-csrf="__CSRF_TOKEN__" class="text-sm text-slate-400" role="status"></p>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">

@@ -20,21 +20,33 @@ export function readCpuScreenTotal(value) {
   return Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0) + Number(match[3] ?? 0) / 60;
 }
 
-export async function fetchVercelCpuScreen(now = new Date()) {
+const usageGraphs = {
+  activeCpu: ['vercel-functions-fluid-cpu-duration', readCpuScreenTotal],
+  invocations: ['vercel-functions-invocations', value => readGraphQuantity(value, /^([\d,]+) Invocations$/)],
+  memory: ['vercel-functions-fluid-duration', value => readGraphQuantity(value, /^([\d,]+(?:\.\d+)?) GB-Hrs$/)],
+};
+
+function readGraphQuantity(value, pattern) {
+  const match = value.match(pattern);
+  if (!match) throw new Error('Vercel公式画面の合計を確認できません');
+  return Number(match[1].replaceAll(',', ''));
+}
+
+async function readUsageGraph(browser, metric, now) {
+  const [route, readTotal] = usageGraphs[metric];
   const end = Math.floor(now.getTime() / hourMs) * hourMs;
   const start = end - windowMs;
-  const link = new URL(usagePage);
+  const link = new URL(route, usagePage);
   link.search = new URLSearchParams({ from: String(start), range: 'last-30-days', view: 'Type' });
-  const browser = await openBrowser(true);
+  const page = await browser.newPage();
   try {
-    const page = browser.pages()[0] ?? await browser.newPage();
     page.setDefaultTimeout(15_000);
     await page.goto(link.href, { waitUntil: 'domcontentloaded', timeout: 8_000 });
     await page.getByRole('button', { name: /^Time Range\s*Last 30 Days$/ }).waitFor();
     const displayedPeriod = await page.getByText(
       /^[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?\s*[–−-]\s*[A-Z][a-z]{2} \d{1,2}, \d{4}$/,
     ).innerText();
-    const legend = page.getByText('function', { exact: true }).locator('..');
+    const legend = page.getByText('function', { exact: true }).locator('..').filter({ hasText: /function\s+\d/ });
     await legend.waitFor();
     const actual = new URL(page.url());
     if (actual.origin !== link.origin || actual.pathname !== link.pathname
@@ -46,15 +58,32 @@ export async function fetchVercelCpuScreen(now = new Date()) {
       || (actual.searchParams.has('to') && actual.searchParams.get('to') !== String(end))) {
       throw new Error('Vercel公式画面の表示条件を確認できません');
     }
-    const used = readCpuScreenTotal((await legend.innerText()).trim().replace(/^function\s+/, ''));
+    const used = readTotal((await legend.innerText()).trim().replace(/^function\s+/, ''));
     const fetchedAt = new Date().toISOString();
     return {
-      used, fetchedAt, recordedAt: fetchedAt, coverageComplete: true, source: 'vercel-cpu-live', displayedPeriod,
+      used, fetchedAt, recordedAt: fetchedAt, coverageComplete: true, source: metric === 'activeCpu' ? 'vercel-cpu-live' : 'vercel-usage-live', displayedPeriod,
       periodStart: new Date(start).toISOString(), periodEnd: new Date(end).toISOString(),
     };
   } finally {
+    await page.close();
+  }
+}
+
+export async function fetchVercelUsageScreens(now = new Date(), metrics = Object.keys(usageGraphs)) {
+  const browser = await openBrowser(true);
+  try {
+    const results = await Promise.allSettled(metrics.map(metric => readUsageGraph(browser, metric, now)));
+    return Object.fromEntries(results.flatMap((result, index) =>
+      result.status === 'fulfilled' ? [[metrics[index], result.value]] : []));
+  } finally {
     await browser.close();
   }
+}
+
+export async function fetchVercelCpuScreen(now = new Date()) {
+  const { activeCpu } = await fetchVercelUsageScreens(now, ['activeCpu']);
+  if (!activeCpu) throw new Error('Vercel CPUの公式画面を取得できません');
+  return activeCpu;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

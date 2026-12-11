@@ -228,16 +228,12 @@ function renderVercelUsage() {
     const recorded = new Date(saved?.recordedAt);
     const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
     const used = hasSavedValue ? saved.used : metric.used;
-    const officialCpu = saved?.source === 'vercel-cpu-screen' || saved?.source === 'vercel-cpu-live';
+    const officialGraph = ['vercel-cpu-screen', 'vercel-cpu-live', 'vercel-usage-live'].includes(saved?.source);
     const partial = (saved?.source === 'vercel' && Boolean(saved.periodStart) && saved.coverageComplete !== true)
       || (metric.id === 'activeCpu' && hasSavedValue && saved.coverageComplete !== true);
-    const partialCpu = metric.id === 'activeCpu' && partial;
-    const ratio = !hasSavedValue || metric.limit === null || partialCpu ? null : used / metric.limit;
+    const ratio = !hasSavedValue || metric.limit === null || partial ? null : used / metric.limit;
     const warning = ratio !== null && ratio > 0.75;
     const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
-    const dataEnd = Math.min(Date.parse(saved?.fetchedAt), Date.parse(saved?.latestBucketEnd ?? saved?.fetchedAt));
-    const days = (dataEnd - Date.parse(saved?.dataStart)) / 86_400_000;
-    const partialLabel = days > 0 ? '（取得分・約' + numberFormat.format(Math.round(days * 10) / 10) + '日間）' : '（取得分）';
     const previous = hasSavedValue && !partial && saved.previous?.coverageComplete !== false ? saved.previous : null;
     const change = getUsageChange(used, previous);
     const row = vercelUsageRows.insertRow();
@@ -250,12 +246,12 @@ function renderVercelUsage() {
     for (const value of [
       hasSavedValue ? formatUsage(metric, used) + (partial ? '（一部）' : '') : '未取得',
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
-      ratio === null ? (partialCpu ? '30日分が未取得' : '—') : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition + (partial ? partialLabel : ''),
+      ratio === null ? (partial ? '30日分が未取得' : '—') : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
       change.text,
       hasSavedValue
-        ? officialCpu
+        ? officialGraph
           ? (saved.displayedPeriod || formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd)))
-            + '（公式画面・直近30日）／' + (saved.source === 'vercel-cpu-live' ? '取得 ' : '転記 ') + formatVercelDate(recorded)
+            + '（公式画面・直近30日）／' + (saved.source === 'vercel-cpu-screen' ? '転記 ' : '取得 ') + formatVercelDate(recorded)
           : saved.source === 'vercel'
           ? (saved.periodEnd
             ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
@@ -324,13 +320,13 @@ window.recordVercelStorageRefresh = (storage, cpu, reload = true) => {
       const incoming = id === 'activeCpu' && cpu ? cpu : storage?.[id];
       if (!validUsage(incoming?.used) || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
       const current = updated[id];
-      if (['vercel-cpu-screen', 'vercel-cpu-live'].includes(current?.source) && incoming.source !== 'vercel-cpu-live') continue;
+      if (['vercel-cpu-screen', 'vercel-cpu-live', 'vercel-usage-live'].includes(current?.source) && !['vercel-cpu-live', 'vercel-usage-live'].includes(incoming.source)) continue;
       if (current?.source === 'vercel' && Date.parse(current.recordedAt) > Date.parse(incoming.recordedAt)) continue;
       const samePeriod = Boolean(current?.periodEnd) === Boolean(incoming.periodEnd);
       const previous = current?.source === 'vercel' && samePeriod
         ? current.recordedAt === incoming.recordedAt ? current.previous : current
         : undefined;
-      updated[id] = { ...incoming, source: incoming.source === 'vercel-cpu-live' ? incoming.source : 'vercel', previous };
+      updated[id] = { ...incoming, source: incoming.source ?? 'vercel', previous };
       count++;
     }
     if (count > 0) {
@@ -353,7 +349,7 @@ window.recordVercelStorageRefresh = (storage, cpu, reload = true) => {
     if (storageRefreshStatus) storageRefreshStatus.textContent = 'Vercel公式Usageをブラウザーに記録できませんでした。';
   }
 };
-buttons.resources?.addEventListener('click', async () => {
+async function loadVercelUsageOnOpen() {
   if (usageRequested || !storageRefreshStatus?.dataset.csrf) return;
   usageRequested = true;
   storageRefreshStatus.textContent = 'Vercelの使用量を取得中…';
@@ -367,7 +363,8 @@ buttons.resources?.addEventListener('click', async () => {
   } catch {
     storageRefreshStatus.textContent = 'Vercelの使用量を取得できませんでした。「最新状態に更新」で再試行できます。';
   }
-});
+}
+void loadVercelUsageOnOpen();
 document.getElementById('vercelCheck')?.addEventListener('click', async event => {
   const button = event.currentTarget;
   const status = document.getElementById('vercelCheckStatus');

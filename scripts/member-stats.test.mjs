@@ -570,7 +570,7 @@ test('公式画面のCPU表示を分に換算する', () => {
   assert.throws(() => readCpuScreenTotal('Loading'));
 });
 
-test('リソース確認を初めて開いたときだけ使用量を取得する', async () => {
+test('ダッシュボードを開いたときにVercel使用量を自動取得し、タブ切り替えでは再取得しない', async () => {
   let calls = 0;
   const html = generateHtml([], 0, 0, 0, 0, [], [], '', { today: 0, week: 0, unknown: 0 }, false);
   const { server, url } = await serveDashboard(html, 'test-token', false, new Set(), 'production', null, 0, null, undefined, async () => {
@@ -582,12 +582,12 @@ test('リソース確認を初めて開いたときだけ使用量を取得す�
     const page = await browser.newPage();
     await page.route('https://cdn.tailwindcss.com/**', route => route.fulfill({ body: '' }));
     await page.route('https://cdn.jsdelivr.net/npm/chart.js', route => route.fulfill({ body: 'window.Chart = class {};' }));
-    await page.goto(url);
-    assert.equal(calls, 0);
-    const resources = page.getByRole('button', { name: 'リソース確認', exact: true });
     const response = page.waitForResponse(result => result.url().endsWith('/refresh-vercel-usage'));
-    await resources.click();
+    await page.goto(url);
     assert.equal((await response).status(), 200);
+    assert.equal(calls, 1);
+    const resources = page.getByRole('button', { name: 'リソース確認', exact: true });
+    await resources.click();
     await page.getByRole('row').filter({ hasText: 'Deployment Storage' }).getByText('6.2 GB', { exact: true }).waitFor();
     await page.getByRole('button', { name: '概要', exact: true }).click();
     await resources.click();
@@ -616,12 +616,13 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
   const { server, url } = await serveDashboard(initialHtml, 'test-token', false, new Set(), 'development', mockRefresh, undefined, null, undefined, async () => {
     if (refreshCount > 1) throw new Error('Vercel unavailable');
     return { deploymentStorage: { used: 6.196886569, recordedAt: '2026-11-30T08:00:00.000Z' },
+      invocations: { used: 23000, recordedAt: '2026-12-01T08:00:00.000Z', source: 'vercel', periodStart: '2026-11-02T08:00:00.000Z', coverageComplete: false },
       activeCpu: { used: 49, recordedAt: '2026-12-01T08:00:00.000Z', fetchedAt: '2026-12-02T00:00:00.000Z', periodStart: '2026-11-02T08:00:00.000Z', periodEnd: '2026-12-02T08:00:00.000Z', coverageComplete: false, dataStart: '2026-11-25T08:00:00.000Z', latestBucketEnd: '2026-12-02T08:00:00.000Z' } };
-  }, async () => refreshCount === 2 ? {
+  }, async () => refreshCount === 2 ? { activeCpu: {
     used: 320, source: 'vercel-cpu-live', coverageComplete: true,
     periodStart: '2026-11-02T22:00:00Z', periodEnd: '2026-12-02T22:00:00Z',
     recordedAt: '2026-12-02T22:01:00Z',
-  } : null);
+  }, invocations: { used: 121755, source: 'vercel-usage-live', coverageComplete: true, displayedPeriod: 'Nov 11 – Dec 11, 2026', recordedAt: '2026-12-02T22:01:00Z' } } : null);
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
@@ -644,11 +645,15 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
     assert.match(await cpu.innerText(), /49分.*一部.*30日分が未取得.*取得.*2026\/12\/02/s);
     assert.doesNotMatch(await cpu.innerText(), /5時間10分|20\.42%|上限超過/);
+    const invocations = page.getByRole('row').filter({ hasText: 'Functions 呼び出し' });
+    assert.match(await invocations.innerText(), /23,000 回.*30日分が未取得/s);
+    assert.doesNotMatch(await invocations.innerText(), /2\.3%/);
     assert.equal(await page.locator('#vercelUsageRows input').count(), 0);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
     assert.match(await cpu.innerText(), /5時間20分.*133\.33% 上限超過.*取得/s);
+    assert.match(await invocations.innerText(), /121,755 回.*12\.18%.*公式画面・直近30日/s);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
     assert.match(await cpu.innerText(), /5時間20分/);
