@@ -178,25 +178,47 @@ const formatVercelDate = date => new Intl.DateTimeFormat('ja-JP', {
 const vercelMetrics = [
   { id: 'activeCpu', label: 'Fluid Active CPU', used: 310, limit: 240, unit: '分' },
   { id: 'deploymentStorage', label: 'Deployment Storage', used: 9.32, limit: 10, unit: 'GB' },
-  { id: 'functionsStorage', label: 'Functions Storage', used: 4.98, limit: 10, unit: 'GB' },
+  { id: 'functionsStorage', label: 'Functions Storage', used: 4.98, limit: null, unit: 'GB' },
   { id: 'invocations', label: 'Functions 呼び出し', used: 196695, limit: 1000000, unit: '回' },
   { id: 'memory', label: 'Fluid Provisioned Memory', used: 34.4, limit: 360, unit: 'GB-時間' },
   { id: 'transfer', label: 'Fast Data Transfer', used: 5.32, limit: 100, unit: 'GB' },
   { id: 'originTransfer', label: 'Fast Origin Transfer', used: 190.75, limit: 10000, unit: 'MB' },
   { id: 'cdnRequests', label: 'CDN Requests', used: 249518, limit: 1000000, unit: '回' },
-  { id: 'cdnCpu', label: 'CDN Request CPU Duration', used: 146, limit: 3600, unit: '秒' },
-  { id: 'isrReads', label: 'ISR Reads', used: 4161, limit: 1000000, unit: '回' },
-  { id: 'isrWrites', label: 'ISR Writes', used: 0, limit: 200000, unit: '回' },
-  { id: 'blobStorage', label: 'Blob Data Storage', used: 132.99, limit: 1000000, unit: 'kB' },
+  { id: 'cdnCpu', label: 'CDN Request CPU Duration', used: 146, limit: null, unit: '秒' },
+  { id: 'isrReads', label: 'ISR Reads', used: 4161, limit: null, unit: '単位' },
+  { id: 'isrWrites', label: 'ISR Writes', used: 0, limit: null, unit: '単位' },
+  { id: 'blobStorage', label: 'Blob Data Storage（月平均）', used: 132.99, limit: 1000000, unit: 'kB', requireComplete: true },
   { id: 'blobTransfer', label: 'Blob Data Transfer', used: 145.1, limit: 10000000, unit: 'kB' },
   { id: 'blobSimple', label: 'Blob Simple Operations', used: 10, limit: 10000, unit: '回' },
   { id: 'blobAdvanced', label: 'Blob Advanced Operations', used: 28, limit: 2000, unit: '回' },
+  { id: 'runtimeReads', label: 'Runtime Cache Reads', limit: 1000000, unit: '単位' },
+  { id: 'runtimeWrites', label: 'Runtime Cache Writes', limit: 200000, unit: '単位' },
+  { id: 'imageTransforms', label: 'Image Transformations', limit: 5000, unit: '回' },
+  { id: 'imageReads', label: 'Image Cache Reads', limit: 300000, unit: '単位' },
+  { id: 'imageWrites', label: 'Image Cache Writes', limit: 100000, unit: '単位' },
+  { id: 'globalReads', label: 'Global Config Reads', limit: 100000, unit: '回' },
+  { id: 'globalWrites', label: 'Global Config Writes', limit: 100, unit: '回' },
+  { id: 'speedInsights', label: 'Speed Insights Events', limit: 10000, unit: '件' },
+  { id: 'webAnalytics', label: 'Web Analytics Events', limit: 50000, unit: '件' },
+  { id: 'workflowEvents', label: 'Workflow Events', limit: 50000, unit: '件' },
+  { id: 'workflowData', label: 'Workflow Data Written', limit: 1, unit: 'GB' },
+  { id: 'connectTokens', label: 'Connect Token Requests', limit: 500, unit: '回' },
+  { id: 'connectTriggers', label: 'Connect Triggers', limit: 1000, unit: '回' },
+  { id: 'microfrontendRouting', label: 'Microfrontends Routing', limit: 50000, unit: '回' },
+  { id: 'microfrontendProjects', label: 'Microfrontends Projects', limit: 2, unit: '件' },
+  { id: 'ciCpu', label: 'Vercel CI CPU Minutes', limit: 200, unit: '分' },
+  { id: 'flagOverrides', label: 'Flags Explorer Overrides', limit: 150, unit: '回' },
+  { id: 'flagRequests', label: 'Flag Requests', limit: 10000, unit: '回' },
+  { id: 'tracingSpans', label: 'Tracing Spans', limit: 1000000, unit: '単位' },
+  { id: 'wafRateLimit', label: 'WAF Rate Limit Requests', limit: 1000000, unit: '回' },
+  { id: 'aiGateway', label: 'AI Gateway 無料クレジット', limit: 5, unit: 'USD' },
   { id: 'buildCpu', label: 'Build CPU Minutes', used: 1242, limit: null, unit: '分' },
 ];
 const vercelUsageRows = document.getElementById('vercelUsageRows');
 const numberFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
 const validUsage = value => Number.isFinite(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
 let savedVercelUsage = {};
+let currentUsageIds = null;
 try {
   const stored = JSON.parse(localStorage.getItem(vercelUsageKey));
   if (stored && typeof stored === 'object') savedVercelUsage = stored;
@@ -227,11 +249,12 @@ function renderVercelUsage() {
     const saved = savedVercelUsage[metric.id];
     const recorded = new Date(saved?.recordedAt);
     const hasSavedValue = validUsage(saved?.used) && Number.isFinite(recorded.getTime());
+    const previousReading = hasSavedValue && currentUsageIds && !currentUsageIds.has(metric.id);
     const used = hasSavedValue ? saved.used : metric.used;
     const officialGraph = ['vercel-cpu-screen', 'vercel-cpu-live', 'vercel-usage-live'].includes(saved?.source);
     const partial = (saved?.source === 'vercel' && Boolean(saved.periodStart) && saved.coverageComplete !== true)
-      || (metric.id === 'activeCpu' && hasSavedValue && saved.coverageComplete !== true);
-    const ratio = !hasSavedValue || metric.limit === null || partial ? null : used / metric.limit;
+      || ((metric.id === 'activeCpu' || metric.requireComplete) && hasSavedValue && saved.coverageComplete !== true);
+    const ratio = !hasSavedValue || previousReading || metric.limit === null || partial ? null : used / metric.limit;
     const warning = ratio !== null && ratio > 0.75;
     const condition = ratio > 1 ? ' 上限超過' : ratio === 1 ? ' 上限到達' : warning ? ' 注意' : '';
     const previous = hasSavedValue && !partial && saved.previous?.coverageComplete !== false ? saved.previous : null;
@@ -244,9 +267,9 @@ function renderVercelUsage() {
     name.textContent = metric.label;
     row.appendChild(name);
     for (const value of [
-      hasSavedValue ? formatUsage(metric, used) + (partial ? '（一部）' : '') : '未取得',
-      metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
-      ratio === null ? (partial ? '30日分が未取得' : '—') : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition + (saved?.roundedGraphTotal ? '（概算）' : ''),
+      hasSavedValue ? formatUsage(metric, used) + (previousReading ? '（前回値）' : partial ? '（参考値）' : '') : '未確認',
+      metric.limit === null ? 'Hobby枠未確認／対象外' : formatUsage(metric, metric.limit),
+      ratio === null ? (metric.limit === null ? '—' : partial && !previousReading ? '30日分が未確認' : '未確認') : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition + (saved?.roundedGraphTotal ? '（概算）' : ''),
       change.text,
       hasSavedValue
         ? officialGraph
@@ -257,7 +280,7 @@ function renderVercelUsage() {
             ? formatVercelDate(new Date(saved.periodStart)) + '〜' + formatVercelDate(new Date(saved.periodEnd))
             : formatVercelDate(recorded) + ' 集計枠の開始') + (partial && saved.periodEnd ? '（公式Usageの照会範囲）' : '（公式Usage）')
           : formatVercelDate(recorded) + ' 手入力'
-        : '更新ボタンで公式値を取得',
+        : '使用量を確認できませんでした',
     ]) {
       const cell = row.insertCell();
       cell.className = 'py-2 pr-4 whitespace-nowrap';
@@ -298,24 +321,26 @@ function renderVercelUsage() {
     }
   }
 }
-if (vercelUsageRows) renderVercelUsage();
 const storageRefreshStatus = document.getElementById('vercelUsageFeedback');
 const storageRefreshKey = 'member-dashboard.vercel-storage-refresh';
 let usageRequested = false;
 try {
   const message = sessionStorage.getItem(storageRefreshKey);
   if (message && storageRefreshStatus) {
-    storageRefreshStatus.textContent = message;
+    const lastRefresh = JSON.parse(message);
+    storageRefreshStatus.textContent = lastRefresh.message;
+    currentUsageIds = new Set(lastRefresh.ids);
     sessionStorage.removeItem(storageRefreshKey);
     usageRequested = true;
   }
-} catch { /* Storage can be disabled for static previews. */ }
+} catch { /* Storage can be disabled or contain an older format. */ }
+if (vercelUsageRows) renderVercelUsage();
 
 window.recordVercelStorageRefresh = (storage, cpu, reload = true) => {
   let message = 'Vercel公式Usageを取得できませんでした。各行で前回の取得日時を確認してください。';
   try {
     const updated = { ...savedVercelUsage };
-    let count = 0;
+    const confirmed = new Set();
     for (const { id } of vercelMetrics) {
       const incoming = id === 'activeCpu' && cpu ? cpu : storage?.[id];
       if (!validUsage(incoming?.used) || !Number.isFinite(Date.parse(incoming.recordedAt))) continue;
@@ -327,8 +352,9 @@ window.recordVercelStorageRefresh = (storage, cpu, reload = true) => {
         ? current.recordedAt === incoming.recordedAt ? current.previous : current
         : undefined;
       updated[id] = { ...incoming, source: incoming.source ?? 'vercel', previous };
-      count++;
+      confirmed.add(id);
     }
+    const count = confirmed.size;
     if (count > 0) {
       localStorage.setItem(vercelUsageKey, JSON.stringify(updated));
       message = 'Vercel公式Usageを' + count + '/' + vercelMetrics.length + '項目更新しました。取得時刻は各行に表示します。';
@@ -339,8 +365,9 @@ window.recordVercelStorageRefresh = (storage, cpu, reload = true) => {
       message += ' CPUの公式画面を取得できませんでした。';
     }
     if (reload) {
-      sessionStorage.setItem(storageRefreshKey, message);
+      sessionStorage.setItem(storageRefreshKey, JSON.stringify({ message, ids: [...confirmed] }));
     } else {
+      currentUsageIds = confirmed;
       savedVercelUsage = updated;
       renderVercelUsage();
       storageRefreshStatus.textContent = message;
@@ -356,7 +383,7 @@ async function loadVercelUsageOnOpen() {
   try {
     const response = await fetchWithDeadline('/refresh-vercel-usage', {
       method: 'POST', headers: { 'X-CSRF-Token': storageRefreshStatus.dataset.csrf },
-    });
+    }, 90_000);
     if (!response.ok) throw new Error();
     const { storage, cpu } = await response.json();
     window.recordVercelStorageRefresh(storage, cpu, false);

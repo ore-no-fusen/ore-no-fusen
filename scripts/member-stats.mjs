@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { createServer } from 'node:http';
-import { readInstalledStoreVersion, renderReleaseInventory } from './release-inventory.mjs';
+import { readInstalledStoreVersion, readSharedReleaseInventory, renderReleaseInventory } from './release-inventory.mjs';
 import { fetchVercelStorageUsage } from './vercel-storage-usage.mjs';
 import { fetchVercelUsageScreens } from './vercel-cpu-screen.mjs';
 import { fileURLToPath } from 'node:url';
@@ -820,7 +820,7 @@ async function fetchGa4Data(token) {
   return { webUsage, webAccess, dauData, eventData, featData, weeklyFeatureData, weeklyFeatureError: weeklyFeatureRes.ok ? null : `GA4 weekly feature report unavailable (HTTP ${weeklyFeatureRes.status})` };
 }
 
-function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, canPublish, environment = 'production', featureStats = featureUsageStats([]), comparison = buildUsageComparison([],[]), installedStoreVersion = null) {
+function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, canPublish, environment = 'production', featureStats = featureUsageStats([]), comparison = buildUsageComparison([],[]), installedStoreVersion = null, releaseInventory) {
   firestoreRoot(environment);
   const environmentLabel = environment === 'development' ? '開発環境' : '本番環境';
   const analyticsLabel = environment === 'development' ? 'GA4 集計なし' : `GA4 プロパティ: ${propertyId}`;
@@ -937,7 +937,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
         </div>
       </div>
       <p class="text-sm text-slate-400 mb-2">ダッシュボードを開いたときにVercelの使用量を取得します。「最新状態に更新」で再取得できます。</p>
-      <p class="text-sm text-slate-400 mb-2">使用率はHobbyの無料枠に対する割合です。集計項目は30日分を確認できた場合に表示し、保存容量は取得できた最新の容量を使います。</p>
+      <p class="text-sm text-slate-400 mb-2">使用率はHobbyの無料枠に対する割合です。同じ集計単位・期間を確認できた場合に使用率を表示します。取得できない項目は未確認と表示します。Hobby枠はVercel公式のプラン・料金表および個別製品の枠を掲載しています。</p>
       <p id="vercelUsageFeedback" data-csrf="__CSRF_TOKEN__" class="text-sm text-slate-400" role="status"></p>
         <div class="overflow-x-auto">
           <table class="w-full text-sm text-left">
@@ -952,7 +952,7 @@ function generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yeste
       </div>
     </section>
 
-    ${renderReleaseInventory(installedStoreVersion)}
+    ${renderReleaseInventory(installedStoreVersion, releaseInventory)}
 
     <!-- Metric Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
@@ -1267,7 +1267,7 @@ const fetchWithDeadline = (url, init = {}) => fetch(url, { ...init, signal: Abor
           const response = await fetchWithDeadline('/refresh-data', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': '__CSRF_TOKEN__' },
-          });
+          }, 90_000);
           if (!response.ok) {
             const data = await response.json().catch(() => ({}));
             throw new Error(data.error || 'HTTP ' + response.status);
@@ -1750,16 +1750,16 @@ async function collectStatsData(environment, canPublish) {
       users: parseInt(r.metricValues[1].value, 10)
     }));
 
-  const installedStoreVersion = await readInstalledStoreVersion();
+  const [installedStoreVersion, releaseInventory] = await Promise.all([readInstalledStoreVersion(), readSharedReleaseInventory()]);
 
   // Write static HTML
   const outDir = path.resolve(rootDir, 'my');
   if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
   const htmlPath = path.resolve(outDir, environment === 'development' ? 'member_stats.development.html' : 'member_stats.html');
-  const staticHtml = generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, false, environment, featureStats,comparison, installedStoreVersion);
+  const staticHtml = generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, false, environment, featureStats,comparison, installedStoreVersion, releaseInventory);
   fs.writeFileSync(htmlPath, staticHtml, 'utf8');
 
-  const html = canPublish ? generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, true, environment, featureStats,comparison, installedStoreVersion) : staticHtml;
+  const html = canPublish ? generateHtml(combinedStats, totalMembers, latestNumber, todayNew, yesterdayNew, gaEvents, gaFeatures, nowJst, survival, true, environment, featureStats,comparison, installedStoreVersion, releaseInventory) : staticHtml;
 
   return {
     html,

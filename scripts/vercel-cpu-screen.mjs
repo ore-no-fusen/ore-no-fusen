@@ -27,6 +27,14 @@ const usageGraphs = {
   cdnRequests: ['networking-edge-requests', value => readGraphQuantity(value, /^([\d,]+) Requests$/), ['Total'], 'Count'],
   transfer: ['networking-fast-data-transfer', value => readGraphTransfer(value) / 1_000_000_000, ['Incoming', 'Outgoing'], 'Direction'],
   originTransfer: ['networking-fast-origin-transfer', value => readGraphTransfer(value) / 1_000_000, ['Incoming', 'Outgoing'], 'Direction'],
+  isrReads: ['isr-reads', value => readGraphQuantity(value, /^([\d,]+) Read Units$/), ['Total'], 'Count'],
+  isrWrites: ['isr-writes', value => readGraphQuantity(value, /^([\d,]+) Write Units$/), ['Total'], 'Count'],
+  imageTransforms: ['image-optimization-image-transformations', value => readGraphQuantity(value, /^([\d,]+) Transformations$/), ['Total'], 'Count'],
+  imageReads: ['image-optimization-image-cache-reads', value => readGraphQuantity(value, /^([\d,]+) Read Units$/), ['Total'], 'Count'],
+  imageWrites: ['image-optimization-image-cache-writes', value => readGraphQuantity(value, /^([\d,]+) Write Units$/), ['Total'], 'Count'],
+  blobSimple: ['blob-simple-operations', value => readGraphQuantity(value, /^([\d,]+) Operations$/), null, 'Stores'],
+  blobAdvanced: ['blob-advanced-operations', value => readGraphQuantity(value, /^([\d,]+) Operations$/), null, 'Stores'],
+  webAnalytics: ['observability-web-analytics', value => readGraphQuantity(value, /^([\d,]+) events$/), ['Web Analytics Events'], 'Count'],
   blobTransfer: ['blob-data-transfer', value => readGraphTransfer(value) / 1_000, null, 'Stores'],
 };
 
@@ -95,7 +103,7 @@ async function readUsageGraph(browser, metric, now) {
     const fetchedAt = new Date().toISOString();
     return {
       used, fetchedAt, recordedAt: fetchedAt, coverageComplete: true, source: metric === 'activeCpu' ? 'vercel-cpu-live' : 'vercel-usage-live', displayedPeriod,
-      ...(!labels || labels.length > 1 ? { roundedGraphTotal: true } : {}),
+      ...(metric.endsWith('Transfer') || metric === 'transfer' ? { roundedGraphTotal: true } : {}),
       periodStart: new Date(start).toISOString(), periodEnd: new Date(end).toISOString(),
     };
   } finally {
@@ -106,7 +114,11 @@ async function readUsageGraph(browser, metric, now) {
 export async function fetchVercelUsageScreens(now = new Date(), metrics = Object.keys(usageGraphs)) {
   const browser = await openBrowser(true);
   try {
-    const results = await Promise.allSettled(metrics.map(metric => readUsageGraph(browser, metric, now)));
+    const results = [];
+    for (let offset = 0; offset < metrics.length; offset += 4) {
+      const batch = metrics.slice(offset, offset + 4);
+      results.push(...await Promise.allSettled(batch.map(metric => readUsageGraph(browser, metric, now))));
+    }
     return Object.fromEntries(results.flatMap((result, index) =>
       result.status === 'fulfilled' ? [[metrics[index], result.value]] : []));
   } finally {

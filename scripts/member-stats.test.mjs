@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { readVercelUsage } from './vercel-storage-usage.mjs';
+import { readPublishedStoreVersion, updateInventory } from './sync-release-inventory.mjs';
 import { readCpuScreenTotal, readGraphTransfer } from './vercel-cpu-screen.mjs';
 import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, pruneAnnouncementReads, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
@@ -649,15 +650,15 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
     assert.match(await storage.innerText(), /公式Usage/);
     const cpu = page.getByRole('row').filter({ hasText: 'Fluid Active CPU' });
-    assert.match(await cpu.innerText(), /49分.*一部.*30日分が未取得.*取得.*2026\/12\/02/s);
+    assert.match(await cpu.innerText(), /49分.*参考値.*30日分が未確認.*取得.*2026\/12\/02/s);
     assert.doesNotMatch(await cpu.innerText(), /5時間10分|20\.42%|上限超過/);
     const invocations = page.getByRole('row').filter({ hasText: 'Functions 呼び出し' });
-    assert.match(await invocations.innerText(), /23,000 回.*30日分が未取得/s);
+    assert.match(await invocations.innerText(), /23,000 回.*30日分が未確認/s);
     assert.doesNotMatch(await invocations.innerText(), /2\.3%/);
     assert.equal(await page.locator('#vercelUsageRows input').count(), 0);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
-    assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
+    assert.match(await storage.innerText(), /6\.2 GB（前回値）.*未確認/s);
     assert.match(await cpu.innerText(), /5時間20分.*133\.33% 上限超過.*取得/s);
     assert.match(await invocations.innerText(), /121,755 回.*12\.18%.*公式画面・直近30日/s);
     const transfer = page.getByRole('row').filter({ hasText: 'Fast Data Transfer' });
@@ -946,9 +947,9 @@ test('Vercelリソース確認の無料枠・警告・記録と停止応答を�
     const rate = row => row.getByRole('cell').nth(2);
     const change = row => row.getByRole('cell').nth(3);
     assert.equal(await change(cpu).textContent(), '比較なし');
-    assert.equal(await rate(cpu).textContent(), '—');
-    assert.match(await cpu.innerText(), /未取得/);
-    assert.equal(await rate(storage).textContent(), '—');
+    assert.equal(await rate(cpu).textContent(), '未確認');
+    assert.match(await cpu.innerText(), /未確認/);
+    assert.equal(await rate(storage).textContent(), '未確認');
     assert.equal(await rate(build).textContent(), '—');
     assert.equal(publicRequests.length, 0);
     assert.equal((await originalFetch(new URL('/vercel-availability', url))).status, 403);
@@ -1088,4 +1089,22 @@ test('お便りの対象人数と会員メモを画面で確認する', async ()
     rmSync(notesFile, { force: true });
     rmdirSync(notesDir);
   }
+});
+
+test('リリース構成台帳は公開済みStore版だけを反映し、同じ版を重複登録しない', () => {
+  const submission = { status: 'Published', applicationPackages: [
+    { architecture: 'X64', fileStatus: 'Uploaded', targetDeviceFamilies: ['Windows.Desktop min version 10.0.0.0'], version: '6.4.2.0' },
+  ] };
+  assert.equal(readPublishedStoreVersion(submission), '6.4.2.0');
+  assert.throws(() => readPublishedStoreVersion({ ...submission, status: 'Certification' }));
+  assert.throws(() => readPublishedStoreVersion({ ...submission, packageDeliveryOptions: {
+    packageRollout: { isPackageRollout: true, packageRolloutStatus: 'PackageRolloutInProgress' },
+  } }));
+  const current = { snapshots: [{ windows: '6.4.1', components: [
+    { name: 'Windowsアプリ', version: '6.4.1 / MSIX 6.4.1.0' },
+  ] }] };
+  const updated = updateInventory(current, '6.4.2.0', null, '2026-12-12');
+  assert.equal(updated.snapshots[0].windows, '6.4.2');
+  assert.equal(updated.snapshots[1].windows, '6.4.1');
+  assert.equal(updateInventory(updated, '6.4.2.0', null, '2026-12-12'), updated);
 });

@@ -21,8 +21,29 @@ export async function readInstalledStoreVersion() {
 const escapeText = value => String(value).replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
-export function renderReleaseInventory(installedStoreVersion = null) {
-  const { snapshots } = JSON.parse(fs.readFileSync(new URL('./release-inventory.json', import.meta.url), 'utf8'));
+const localInventory = () => JSON.parse(fs.readFileSync(new URL('./release-inventory.json', import.meta.url), 'utf8'));
+
+export async function readSharedReleaseInventory() {
+  const local = localInventory();
+  try {
+    const response = await fetch('https://raw.githubusercontent.com/ore-no-fusen/ore-no-fusen/release-inventory/scripts/release-inventory.json', {
+      cache: 'no-store', signal: AbortSignal.timeout(3500), redirect: 'error',
+    });
+    if (!response.ok) return local;
+    const shared = await response.json();
+    if (!Array.isArray(shared.snapshots) || shared.snapshots.length === 0
+      || shared.snapshots[0].recordedAt < local.snapshots[0].recordedAt
+      || !shared.snapshots.every(snapshot => /^\d+\.\d+\.\d+$/.test(snapshot.windows)
+        && /^\d{4}-\d{2}-\d{2}$/.test(snapshot.recordedAt)
+        && Array.isArray(snapshot.components) && Array.isArray(snapshot.changes)
+        && Array.isArray(snapshot.apiRoutes) && snapshot.apiRoutes.every(group => Array.isArray(group.paths)))) return local;
+    return shared;
+  } catch {
+    return local;
+  }
+}
+
+export function renderReleaseInventory(installedStoreVersion = null, { snapshots, storePending } = localInventory()) {
   const windowsVersion = installedStoreVersion?.split('.').slice(0, 3).join('.');
   const installed = windowsVersion
     ? 'Windows ' + escapeText(windowsVersion) + ' / MSIX ' + escapeText(installedStoreVersion)
@@ -36,6 +57,7 @@ export function renderReleaseInventory(installedStoreVersion = null) {
       <strong>このPCのMicrosoft Store版</strong> <span class="ml-2 font-semibold">${installed}</span>
       ${hasDifferentVersion ? '<p class="mt-2 text-amber-300">台帳のWindows確認記録は ' + escapeText(recordedVersion) + ' です。</p>' : ''}
     </div>
+    ${storePending ? '<p class="text-sm text-amber-300">Store申請は公開待ちです。台帳には公開確認済みの版を表示しています。</p>' : ''}
     ${snapshots.map((snapshot, index) => `<details class="rounded-xl border border-slate-700 p-4" ${index === 0 ? 'open' : ''}>
       <summary class="cursor-pointer font-semibold">${index === 0 ? '台帳の最新確認記録 · ' : ''}Windows ${escapeText(snapshot.windows)} <span class="ml-2 text-sm text-slate-400">${escapeText(snapshot.recordedAt)} 確認</span></summary>
       <div class="overflow-x-auto mt-3">

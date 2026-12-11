@@ -1,0 +1,56 @@
+name: Refresh release inventory
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-inventory
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the previously verified inventory
+        id: inventory
+        shell: bash
+        run: |
+          output="$RUNNER_TEMP/release-inventory"
+          git init "$output"
+          git -C "$output" remote add origin "$(git remote get-url origin)"
+          git -C "$output" config http.https://github.com/.extraheader "$(git config http.https://github.com/.extraheader)"
+          if git -C "$output" ls-remote --exit-code --heads origin release-inventory; then
+            git -C "$output" fetch origin release-inventory
+            git -C "$output" switch -c release-inventory FETCH_HEAD
+          else
+            status=$?
+            test "$status" = 2
+            git -C "$output" switch --orphan release-inventory
+            mkdir -p "$output/scripts"
+            cp scripts/release-inventory.json "$output/scripts/release-inventory.json"
+          fi
+          echo "directory=$output" >> "$GITHUB_OUTPUT"
+      - name: Verify published versions
+        env:
+          INVENTORY_DIR: ${{ steps.inventory.outputs.directory }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node scripts/sync-release-inventory.mjs "$INVENTORY_DIR/scripts/release-inventory.json"
+      - name: Share the verified record
+        env:
+          INVENTORY_DIR: ${{ steps.inventory.outputs.directory }}
+        run: |
+          git -C "$INVENTORY_DIR" add -- scripts/release-inventory.json
+          if ! git -C "$INVENTORY_DIR" diff --cached --quiet; then
+            git -C "$INVENTORY_DIR" -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -m 'Update verified release inventory'
+            git -C "$INVENTORY_DIR" push origin HEAD:refs/heads/release-inventory
+          fi

@@ -93,11 +93,16 @@ export function readVercelUsage(jsonl, now = new Date(), period = hobbyUsagePeri
   return usage;
 }
 
-export async function fetchVercelStorageUsage() {
+export async function readVercelToken() {
   const auth = path.join(process.env.APPDATA ?? '', 'com.vercel.cli', 'Data', 'auth.json');
   const token = process.env.VERCEL_TOKEN || (process.env.APPDATA
     ? JSON.parse((await readFile(auth, 'utf8')).replace(/^\uFEFF/, '')).token : null);
   if (!token) throw new Error('Vercel login is unavailable');
+  return token;
+}
+
+export async function fetchVercelStorageUsage() {
+  const token = await readVercelToken();
   const now = new Date();
   const headers = { Authorization: 'Bearer ' + token };
   const period = hobbyUsagePeriod(now);
