@@ -246,7 +246,7 @@ function renderVercelUsage() {
     for (const value of [
       hasSavedValue ? formatUsage(metric, used) + (partial ? '（一部）' : '') : '未取得',
       metric.limit === null ? '表示なし' : formatUsage(metric, metric.limit),
-      ratio === null ? (partial ? '30日分が未取得' : '—') : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition,
+      ratio === null ? (partial ? '30日分が未取得' : '—') : (ratio > 0 && ratio < 0.0001 ? '0.01%未満' : numberFormat.format(ratio * 100) + '%') + condition + (saved?.roundedGraphTotal ? '（概算）' : ''),
       change.text,
       hasSavedValue
         ? officialGraph

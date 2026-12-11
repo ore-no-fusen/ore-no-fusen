@@ -24,6 +24,10 @@ const usageGraphs = {
   activeCpu: ['vercel-functions-fluid-cpu-duration', readCpuScreenTotal],
   invocations: ['vercel-functions-invocations', value => readGraphQuantity(value, /^([\d,]+) Invocations$/)],
   memory: ['vercel-functions-fluid-duration', value => readGraphQuantity(value, /^([\d,]+(?:\.\d+)?) GB-Hrs$/)],
+  cdnRequests: ['networking-edge-requests', value => readGraphQuantity(value, /^([\d,]+) Requests$/), ['Total'], 'Count'],
+  transfer: ['networking-fast-data-transfer', value => readGraphTransfer(value) / 1_000_000_000, ['Incoming', 'Outgoing'], 'Direction'],
+  originTransfer: ['networking-fast-origin-transfer', value => readGraphTransfer(value) / 1_000_000, ['Incoming', 'Outgoing'], 'Direction'],
+  blobTransfer: ['blob-data-transfer', value => readGraphTransfer(value) / 1_000, null, 'Stores'],
 };
 
 function readGraphQuantity(value, pattern) {
@@ -32,12 +36,41 @@ function readGraphQuantity(value, pattern) {
   return Number(match[1].replaceAll(',', ''));
 }
 
+const bytesPerUnit = { B: 1, kB: 1_000, KB: 1_000, MB: 1_000_000, GB: 1_000_000_000, TB: 1_000_000_000_000 };
+
+export function readGraphTransfer(value) {
+  const match = value.match(/^([\d,]+(?:\.\d+)?) (B|kB|KB|MB|GB|TB)$/);
+  if (!match) throw new Error('Vercel公式画面の転送量を確認できません');
+  return Number(match[1].replaceAll(',', '')) * bytesPerUnit[match[2]];
+}
+
+async function readGraphValues(page, labels) {
+  if (labels) {
+    return Promise.all(labels.map(async label => {
+      const row = page.getByText(label, { exact: true }).locator('..').filter({ hasText: /\d/ });
+      const [, value] = (await row.innerText()).split('\n');
+      return value?.trim() ?? '';
+    }));
+  }
+
+  const stores = page.locator('[class~="grid-cols-[1fr_auto_auto]"] > [class~="grid-cols-subgrid"]');
+  await stores.first().waitFor();
+  const rows = (await stores.allInnerTexts()).map(text => text.split('\n').map(part => part.trim()));
+  const shares = rows.map(([, , percent]) => /^\d+(?:\.\d+)?%$/.test(percent) ? Number.parseFloat(percent) : NaN);
+  const totalShare = shares.reduce((sum, share) => sum + share, 0);
+  if (!Number.isFinite(totalShare) || Math.abs(totalShare - 100) > rows.length * 0.05 + 0.01
+    || new Set(rows.map(([name]) => name)).size !== rows.length) {
+    throw new Error('Vercel公式画面で全Blobストアの転送量を確認できません');
+  }
+  return rows.map(([, value]) => value);
+}
+
 async function readUsageGraph(browser, metric, now) {
-  const [route, readTotal] = usageGraphs[metric];
+  const [route, readTotal, labels = ['function'], view = 'Type'] = usageGraphs[metric];
   const end = Math.floor(now.getTime() / hourMs) * hourMs;
   const start = end - windowMs;
   const link = new URL(route, usagePage);
-  link.search = new URLSearchParams({ from: String(start), range: 'last-30-days', view: 'Type' });
+  link.search = new URLSearchParams({ from: String(start), range: 'last-30-days', view });
   const page = await browser.newPage();
   try {
     page.setDefaultTimeout(15_000);
@@ -46,23 +79,23 @@ async function readUsageGraph(browser, metric, now) {
     const displayedPeriod = await page.getByText(
       /^[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?\s*[–−-]\s*[A-Z][a-z]{2} \d{1,2}, \d{4}$/,
     ).innerText();
-    const legend = page.getByText('function', { exact: true }).locator('..').filter({ hasText: /function\s*\d/ });
-    await legend.waitFor();
+    const values = await readGraphValues(page, labels);
     await page.locator('body').filter({ hasText: 'All Projects' }).waitFor();
     const actual = new URL(page.url());
     if (actual.origin !== link.origin || actual.pathname !== link.pathname
       || actual.searchParams.get('from') !== String(start)
       || actual.searchParams.get('range') !== 'last-30-days'
-      || actual.searchParams.get('view') !== 'Type'
+      || actual.searchParams.get('view') !== view
       || actual.searchParams.has('projectId')
       || !(await page.locator('body').innerText()).split('\n').some(line => line.trim() === 'All Projects')
       || (actual.searchParams.has('to') && actual.searchParams.get('to') !== String(end))) {
       throw new Error('Vercel公式画面の表示条件を確認できません');
     }
-    const used = readTotal((await legend.innerText()).trim().replace(/^function\s+/, ''));
+    const used = values.reduce((total, value) => total + readTotal(value), 0);
     const fetchedAt = new Date().toISOString();
     return {
       used, fetchedAt, recordedAt: fetchedAt, coverageComplete: true, source: metric === 'activeCpu' ? 'vercel-cpu-live' : 'vercel-usage-live', displayedPeriod,
+      ...(!labels || labels.length > 1 ? { roundedGraphTotal: true } : {}),
       periodStart: new Date(start).toISOString(), periodEnd: new Date(end).toISOString(),
     };
   } finally {

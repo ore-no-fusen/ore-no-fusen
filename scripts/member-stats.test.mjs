@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { readVercelUsage } from './vercel-storage-usage.mjs';
-import { readCpuScreenTotal } from './vercel-cpu-screen.mjs';
+import { readCpuScreenTotal, readGraphTransfer } from './vercel-cpu-screen.mjs';
 import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, pruneAnnouncementReads, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
 test('期限切れ既読だけを更新時刻付きで削除し、期限前と対象外を保護する', async t => {
@@ -568,6 +568,9 @@ test('公式画面のCPU表示を分に換算する', () => {
   assert.equal(readCpuScreenTotal('45s'), 0.75);
   assert.equal(readCpuScreenTotal('0s'), 0);
   assert.throws(() => readCpuScreenTotal('Loading'));
+  assert.equal(readGraphTransfer('240.83 MB') + readGraphTransfer('7.12 GB'), 7360830000);
+  assert.equal(readGraphTransfer('0 B'), 0);
+  assert.throws(() => readGraphTransfer('96.7%'));
 });
 
 test('ダッシュボードを開いたときにVercel使用量を自動取得し、タブ切り替えでは再取得しない', async () => {
@@ -622,7 +625,10 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     used: 320, source: 'vercel-cpu-live', coverageComplete: true,
     periodStart: '2026-11-02T22:00:00Z', periodEnd: '2026-12-02T22:00:00Z',
     recordedAt: '2026-12-02T22:01:00Z',
-  }, invocations: { used: 121755, source: 'vercel-usage-live', coverageComplete: true, displayedPeriod: 'Nov 11 – Dec 11, 2026', recordedAt: '2026-12-02T22:01:00Z' } } : null);
+  }, invocations: { used: 121755, source: 'vercel-usage-live', coverageComplete: true, displayedPeriod: 'Nov 11 – Dec 11, 2026', recordedAt: '2026-12-02T22:01:00Z' },
+    transfer: { used: 7.36083, source: 'vercel-usage-live', coverageComplete: true, displayedPeriod: 'Nov 11 – Dec 11, 2026', recordedAt: '2026-12-02T22:01:00Z', roundedGraphTotal: true },
+    cdnRequests: { used: 179744, source: 'vercel-usage-live', coverageComplete: true, displayedPeriod: 'Nov 11 – Dec 11, 2026', recordedAt: '2026-12-02T22:01:00Z' },
+  } : null);
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
@@ -654,6 +660,10 @@ test('最新状態に更新ボタンを押すとサーバー側で再集計さ�
     assert.match(await storage.innerText(), /6\.2 GB.*61\.97%/s);
     assert.match(await cpu.innerText(), /5時間20分.*133\.33% 上限超過.*取得/s);
     assert.match(await invocations.innerText(), /121,755 回.*12\.18%.*公式画面・直近30日/s);
+    const transfer = page.getByRole('row').filter({ hasText: 'Fast Data Transfer' });
+    const cdnRequests = page.getByRole('row').filter({ hasText: 'CDN Requests' }).first();
+    assert.match(await transfer.innerText(), /7\.36 GB.*7\.36%（概算）.*公式画面・直近30日/s);
+    assert.match(await cdnRequests.innerText(), /179,744 回.*17\.97%.*公式画面・直近30日/s);
     await Promise.all([page.waitForNavigation(), page.locator('#refreshDashboardBtn').click()]);
     await page.getByRole('button', { name: 'リソース確認', exact: true }).click();
     assert.match(await cpu.innerText(), /5時間20分/);
