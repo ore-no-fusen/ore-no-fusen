@@ -1316,7 +1316,6 @@ function OrchestratorContent() {
         setIsSettingsOpen(false); // 設定画面が開いていても検索を優先する
         // ウィンドウを前面に
         const { getCurrentWindow } = await import('@tauri-apps/api/window');
-        const { LogicalSize } = await import('@tauri-apps/api/dpi');
         const win = getCurrentWindow();
         console.log('[open_search] win.label:', win.label);
         if (win.label === 'main') {
@@ -1326,16 +1325,12 @@ function OrchestratorContent() {
           setIsSearchOpen(true);
           trackEvent('feature_used', { event_category: 'usage', feature_name: 'search_open' });
 
-          // サイズ・位置をshow前に設定して確実に反映
-          await win.setSize(new LogicalSize(600, 450));
-          await win.center();
-          dbg('[open_search] 3b. setSize/center done');
-
-          // [FIX] Priority 2: Show and Focus (Reliability first)
-          await win.unminimize();
-          await win.show();
-          await win.setFocus();
-          dbg('[open_search] 3c. show/focus done');
+          // 初回は useMainWindowResizePolicy が表示・サイズを担当。再呼び出しでは手動のサイズを保つ。
+          if (isSearchOpenRef.current) {
+            await win.unminimize();
+            await win.show();
+            await win.setFocus();
+          }
 
           dbg('[open_search] 4. Listener callback finished');
         }
@@ -2586,8 +2581,7 @@ function OrchestratorContent() {
 
                 const win = getCurrentWindow();
                 if (win.label === 'main') {
-                  await win.setClosable(true); // タイトルバーの×を復元
-                  dbg('[Search] Hiding main window (Keeping size)');
+                  dbg('[Search] Hiding main window');
                   await win.hide();
                   dbg('[Search] Window hidden successfully');
                 }

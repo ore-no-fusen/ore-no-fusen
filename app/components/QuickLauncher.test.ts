@@ -96,3 +96,13 @@ describe('QuickLauncher logic', () => {
         expect(filterLauncherItemsByTag(items, UNCLASSIFIED_TAG_FILTER).map((value) => value.path)).toEqual(['c']);
     });
 });
+
+import { clearRecent, recentPaths, rememberNote } from './recentNotes';
+
+it('最近使った付箋を重複なしで5件に絞り、履歴を消去できる', () => {
+    clearRecent();
+    ['a', 'b', 'c', 'd', 'e', 'f', 'C'].forEach(rememberNote);
+    expect(recentPaths()).toEqual(['C', 'f', 'e', 'd', 'b']);
+    clearRecent();
+    expect(recentPaths()).toEqual([]);
+});

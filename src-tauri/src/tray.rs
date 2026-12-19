@@ -214,6 +214,9 @@ pub fn refresh_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let undo_delete = MenuItem::with_id(app, "undo_delete",
+        if is_en { "Undo last deletion" } else { "直前の削除を元に戻す" },
+        crate::storage::can_undo_delete(), None::<&str>)?;
     let search_i = MenuItem::with_id(app, "open_search", label_search, true, None::<&str>)?; // [NEW] 全文検索
     let archive_restore_i = MenuItem::with_id(
         app,
@@ -247,6 +250,9 @@ pub fn refresh_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let tags = logic::get_all_unique_tags(&*app_state);
     let active_tags = app_state.active_tags.clone(); // 選択中のタグ
 
+    // Native menu operations wait for the UI thread. A note opening on that
+    // thread may itself need AppState, so release it before building items.
+    drop(app_state);
     for tag in tags {
         let is_selected = active_tags.contains(&tag);
         let text = if is_selected {
@@ -266,6 +272,7 @@ pub fn refresh_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             &new_note_i, // [NEW] 最上部に配置
             &launcher_i,
             &search_i, // [NEW] 全文検索
+            &undo_delete,
             &archive_restore_i,
             &arrange_by_tag_i,
             &arrange_undo_i,
@@ -375,6 +382,24 @@ pub fn refresh_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                             let _ = win.unminimize();
                             let _ = win.set_focus();
                         }
+                    }
+                    "undo_delete" => {
+                        let handle = app.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            let result = crate::trash_context().and_then(|(root, _, _)| {
+                                let path = crate::storage::undo_delete(&root)?;
+                                // Finish refreshing the tray before dispatching the window request.
+                                if let Err(error) = refresh_tray_menu(&handle) {
+                                    crate::logger::log_warn(&format!("[undo_delete] tray: {error}"));
+                                }
+                                handle.emit("fusen:storage_changed", ()).ok();
+                                let main = handle.get_webview_window("main").ok_or("付箋を開けませんでした")?;
+                                main.emit("fusen:open_note", serde_json::json!({"path": path, "isNew": false})).map_err(|e| e.to_string())
+                            });
+                            if let Err(error) = result {
+                                rfd::MessageDialog::new().set_title("俺の付箋").set_description(error).show();
+                            }
+                        });
                     }
                     "open_archive_restore" => {
                         if let Some(win) = app.get_webview_window("main") {

@@ -2,6 +2,12 @@
 
 <!-- NEW_ENTRIES_BELOW -->
 
+### 2026-12-19 検索・履歴・削除取り消し・版表示（STEP 1-2）
+- 基点 develop 601b68e7。初回に常設で混在した変更を「検索と付箋履歴の仕上げ」に抽出。別件の保存失敗と一覧・検索失敗対応は含めない。U3 SearchOverlay、QuickLauncher、recentNotes、StickyNote、app/api/launcher、favorite_storage と検索幅E2E・モック。O3 page・useMainWindowResizePolicy。D2 storage、lib、tray、page。O2 launcher_taskbar、tray、起動引数。変更テストも同じ分類。アーカイブ、タグ編集、外部通信、iPhoneは経路変更なし。
+- 表11〜13照合。要求、機能ツリー、002、004（3-4.1/2、補助A.6）、014、200、205と正本SHA256を更新。設計書の行番号重なりを修正。docs-v2で npm run docs:build 41ページ・3738参照・リンク切れ0。表示確認済み。画像は常設のtmp/verify1219。
+- npx vitest run app/components/SearchOverlay.test.tsx app/components/QuickLauncher.test.ts app/hooks/useMainWindowResizePolicy.test.tsx --silent 19件、npx tsc --noEmit --pretty false 合格。npm run test:e2e -- e2e/search-width.spec.ts --reporter=line 日英2件（各4幅）合格。src-tauriで cargo test --lib -- undo_delete_never launcher_tag_order tray::tests trash_operation_tests launcher_taskbar taskbar_request_tests 9件合格。初回は認証用環境変数不足、再試験では通信なしのダミー値を使用。
+- 常設での実機記録を引継ぎ。Ctrl+F、Enter/Shift+Enter、680×500、Esc、履歴、削除・復元を確認。復元後の表示は本人確認済み。タスクバーは登録ログまで。Windowsの版番号目視、実IME操作は未確認。Store向け候補未固定、配布・公開未実施。
+
 ### 2026-11-30 月別グラフに機能名ラベルを直接表示
 
 - 「グラフが見にくい」との指摘を受け、[MonthlyUsageChart.tsx](file:///d:/Users/uck/Documents/curry-project/ore-no-fusen/app/components/MonthlyUsageChart.tsx) を改修。各折れ線の右端に機能コード・機能名・利用回数を直接描画し、グラフ右側に凡例バッジを上部に追加。 `LocalUsage.tsx` の `report?.months?.[month]` 未定義ガードも同時修正（`next?.months ?? {}`）。

@@ -35,6 +35,7 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
     const [results, setResults] = useState<SearchHit[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isSearching, setIsSearching] = useState(false);
+    const generation = useRef(0);
     const inputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -43,13 +44,20 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
+            if (!e.isComposing && e.keyCode !== 229 && e.key === 'Escape') onClose();
         };
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [onClose]);
 
     const jumpToHit = useCallback(async (hit: SearchHit) => {
+        const keepTyping = document.activeElement === inputRef.current;
+        const returnToSearch = async () => {
+            if (!keepTyping || !inputRef.current || !('__TAURI_INTERNALS__' in window)) return;
+            const { getCurrentWindow } = await import('@tauri-apps/api/window');
+            await getCurrentWindow().setFocus();
+            inputRef.current?.focus();
+        };
         // [Fix] Ensure path is consistent (though getWindowLabel handles normalization)
         const label = getWindowLabel(hit.path);
         console.log(`[SearchOverlay] jumpToHit: path=${hit.path}, label=${label}`);
@@ -84,6 +92,7 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
                     query: query,
                     path: hit.path // [Fix] corrected property name
                 });
+                await returnToSearch();
             } else {
                 // Open new window with line parameter and query
                 const safePath = hit.path.replace(/\\/g, '/');
@@ -102,6 +111,7 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
                 });
                 win.once('tauri://created', async () => {
                     await win.setFocus();
+                    await returnToSearch();
                     // [NEW] Alt+Tab/タスクビューから除外
                     try {
                         const { invoke } = await import('@tauri-apps/api/core');
@@ -118,20 +128,23 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
 
     const handleSearch = useCallback(async () => {
         if (!query.trim()) return;
+        const request = ++generation.current;
         setIsSearching(true);
         try {
             console.log('[SearchOverlay] Invoking fusen_search_notes with query:', query.trim());
             const hits = await invoke<SearchHit[]>('fusen_search_notes', { query: query.trim() });
             console.log('[SearchOverlay] Got results:', hits.length);
+            if (request !== generation.current) return;
             setResults(hits);
             setCurrentIndex(0);
             if (hits.length > 0) {
                 await jumpToHit(hits[0]);
             }
         } catch (e) {
+            if (request !== generation.current) return;
             console.error('Search failed:', e);
         } finally {
-            setIsSearching(false);
+            if (request === generation.current) setIsSearching(false);
         }
     }, [query, jumpToHit]);
 
@@ -150,14 +163,12 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
     }, [results, currentIndex, jumpToHit]);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229 || isSearching) return;
         if (e.key === 'Enter') {
-            if (e.shiftKey && results.length > 0) {
-                handlePrev();
-            } else {
-                handleSearch();
-            }
-        } else if (e.key === 'Escape') {
-            onClose();
+            e.preventDefault();
+            if (!results.length) void handleSearch();
+            else if (e.shiftKey) void handlePrev();
+            else void handleNext();
         } else if (e.key === 'F3' || (e.key === 'g' && e.ctrlKey)) {
             e.preventDefault();
             if (e.shiftKey) {
@@ -175,25 +186,31 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
 
     return (
         <div
-            className="fixed inset-0 z-search bg-white/98 backdrop-blur-md flex flex-col gap-3 p-4 box-border"
+            className="fixed inset-0 z-search bg-white/98 backdrop-blur-md flex flex-col gap-3 p-4 box-border max-[360px]:p-2 max-[360px]:gap-2"
         >
             {/* 検索入力 */}
             <div className="flex items-center gap-2">
-                <span className="text-gray-400 text-xl">🔍</span>
+                <span aria-hidden="true" className="text-gray-400 text-xl max-[320px]:hidden">🔍</span>
                 <input
                     ref={inputRef}
                     type="text"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={(e) => {
+                        generation.current++;
+                        setIsSearching(false);
+                        setResults([]);
+                        setCurrentIndex(0);
+                        setQuery(e.target.value);
+                    }}
                     onKeyDown={handleKeyDown}
                     placeholder={isEnglish ? 'Search all notes...' : '全付箋を検索...'}
-                    className="flex-1 bg-gray-100 rounded-lg px-3 py-2 outline-none text-gray-800 placeholder-gray-400 focus:ring-2 focus:ring-blue-400"
+                    className="min-w-0 flex-1 bg-gray-100 rounded-lg px-3 py-2 outline-none text-gray-800 placeholder-gray-400 focus:ring-2 focus:ring-blue-400"
                     autoFocus
                 />
                 <button
                     onClick={handleSearch}
                     disabled={isSearching || !query.trim()}
-                    className="px-3 py-2 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg disabled:opacity-50 font-medium"
+                    className="shrink-0 whitespace-nowrap px-3 py-2 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg disabled:opacity-50 font-medium"
                 >
                     {isSearching ? '...' : (isEnglish ? 'Search' : '検索')}
                 </button>
@@ -224,7 +241,7 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
 
             {/* 結果リスト */}
             {results.length > 0 && (
-                <div className="overflow-y-auto max-h-64 border-t border-gray-100 pt-2">
+                <div className="min-h-0 flex-1 overflow-y-auto border-t border-gray-100 pt-2">
                     {results.map((hit, idx) => (
                         <button
                             key={`${hit.path}-${hit.line}`}

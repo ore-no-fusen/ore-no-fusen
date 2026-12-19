@@ -1995,6 +1995,9 @@ fn move_note_to_trash_once(
         logger::log_warn(&format!("[trash] launcher cleanup skipped: {}", e));
     }
 
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || { let _ = tray::refresh_tray_menu(&handle); });
+
     // ウィンドウのクローズは JS 側（useStickyNoteContextMenu）が担当
     Ok(TrashMoveResult {
         moved: true,

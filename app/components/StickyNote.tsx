@@ -16,6 +16,7 @@ import { storeFavoriteInOrder } from '../utils/shelfMotion';
 import { useStoreFavoriteListener } from '../hooks/useStoreFavoriteListener';
 
 import { useState, useEffect, useCallback, useRef, memo, useMemo, lazy, Suspense } from 'react';
+import { rememberNote } from './recentNotes';
 import React from 'react';
 import { useSearchParams } from 'next/navigation';
 import { emit, listen } from '@tauri-apps/api/event';
@@ -244,6 +245,7 @@ const StickyNote = memo(function StickyNote() {
             // これを呼ばないと urlPath が古いパスのままになり、
             // リネーム後の自動保存が全部「ファイルが見つからない」エラーになる
             setDynamicUrlPath(newPath);
+            rememberNote(newPath);
 
             const url = new URL(window.location.href);
             url.searchParams.set('path', newPath);
@@ -260,6 +262,17 @@ const StickyNote = memo(function StickyNote() {
         },
         onSaveError: () => setShowSaveError(true),
     });
+    useEffect(() => {
+        const record = () => {
+            if (noteFilePathRef.current) rememberNote(noteFilePathRef.current);
+        };
+        window.addEventListener('pointerdown', record, true);
+        window.addEventListener('input', record, true);
+        return () => {
+            window.removeEventListener('pointerdown', record, true);
+            window.removeEventListener('input', record, true);
+        };
+    }, [noteFilePathRef]);
     useNoteReading(noteContentRef, urlPath ?? '', !loading && !isPoolRef.current && !!note && !!content.trim()
         && note?.meta.context !== 'はじめての付箋（消してOK）'
         && note?.meta.context !== 'Your first note (safe to delete)');

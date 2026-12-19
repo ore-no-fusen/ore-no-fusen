@@ -478,20 +478,21 @@ fn validate_path(app: &AppHandle, path: &str) -> Result<(), String> {
 }
 #[derive(Serialize)]
 pub(crate) struct StorageSnapshot {
+    recent: Vec<launcher::QuickOpenItem>,
     paths: Vec<String>,
     items: Vec<launcher::QuickOpenItem>,
     tags: Vec<String>,
     tag_counts: BTreeMap<String, usize>,
 }
 #[tauri::command]
-pub(crate) async fn fusen_storage_snapshot(app: AppHandle) -> Result<StorageSnapshot, String> {
-    tokio::task::spawn_blocking(move || storage_snapshot(&app))
+pub(crate) async fn fusen_storage_snapshot(app: AppHandle, recent_paths: Option<Vec<String>>) -> Result<StorageSnapshot, String> {
+    tokio::task::spawn_blocking(move || storage_snapshot(&app, recent_paths.as_deref().unwrap_or_default()))
         .await
         .map_err(|e| e.to_string())?
 }
-fn storage_snapshot(app: &AppHandle) -> Result<StorageSnapshot, String> {
+fn storage_snapshot(app: &AppHandle, recent_paths: &[String]) -> Result<StorageSnapshot, String> {
     let stored = stored_paths()?;
-    let mut snapshot = snapshot_for_notes(accessible_notes(&base(app)), &stored);
+    let mut snapshot = snapshot_for_notes(accessible_notes(&base(app)), &stored, recent_paths);
     let catalog = crate::user_tags::catalog_for_launcher(&base(app))?;
     add_unused_tags_and_sort(&mut snapshot, &catalog.tags, &catalog.counts, &catalog.created_order);
     Ok(snapshot)
@@ -512,7 +513,9 @@ fn add_unused_tags_and_sort(snapshot: &mut StorageSnapshot, catalog: &[String], 
     });
 }
 
-fn snapshot_for_notes(notes: Vec<crate::state::NoteMeta>, stored: &BTreeSet<String>) -> StorageSnapshot {
+fn snapshot_for_notes(notes: Vec<crate::state::NoteMeta>, stored: &BTreeSet<String>, recent_paths: &[String]) -> StorageSnapshot {
+    let order: Vec<_> = recent_paths.iter().take(5).map(|p| key(p)).collect();
+    let mut recent = Vec::new();
     let mut tags = BTreeSet::new();
     let mut tag_counts = BTreeMap::new();
     let mut items = Vec::new();
@@ -530,7 +533,14 @@ fn snapshot_for_notes(notes: Vec<crate::state::NoteMeta>, stored: &BTreeSet<Stri
             tags.insert("__unclassified__".into());
             *tag_counts.entry("__unclassified__".into()).or_default() += 1;
         }
-        if stored.contains(&key(&n.path)) {
+        let id = key(&n.path);
+        if !stored.contains(&id) && order.contains(&id) {
+            recent.push(launcher::QuickOpenItem {
+                path: n.path.clone(), title: n.context.clone(), tags: n.tags.clone(),
+                launches: 0, is_recipe: false,
+            });
+        }
+        if stored.contains(&id) {
             paths.push(n.path.clone());
 
             items.push(launcher::QuickOpenItem {
@@ -542,7 +552,9 @@ fn snapshot_for_notes(notes: Vec<crate::state::NoteMeta>, stored: &BTreeSet<Stri
             });
         }
     }
+    recent.sort_by_key(|item| order.iter().position(|p| p == &key(&item.path)));
     StorageSnapshot {
+        recent,
         paths,
         items,
         tags: tags.into_iter().collect(),
@@ -751,7 +763,9 @@ mod tag_storage_tests {
             note("unclassified", &["shortcut", "link"]),
             note("qa", &["qa", "QA専用"]),
         ];
-        let mut snapshot = snapshot_for_notes(notes, &BTreeSet::from([key("hidden")]));
+        let mut snapshot = snapshot_for_notes(notes, &BTreeSet::from([key("hidden")]),
+            &["plain", "hidden", "deleted", "visible"].map(String::from));
+        assert_eq!(snapshot.recent.iter().map(|n| n.path.as_str()).collect::<Vec<_>>(), ["plain", "visible"]);
         assert_eq!(snapshot.tag_counts["多数"], 2);
         assert_eq!(snapshot.tag_counts["少数"], 1);
         assert_eq!(snapshot.paths, vec!["hidden"]);

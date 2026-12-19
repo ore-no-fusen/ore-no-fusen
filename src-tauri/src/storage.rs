@@ -337,6 +337,52 @@ pub fn append_trash_operation(source: &Path, destination: &Path, origin: &str) -
     }))
 }
 
+// Only the most recent note-window deletion in this process is undoable.
+static LAST_DELETED: std::sync::Mutex<Option<(PathBuf, PathBuf)>> = std::sync::Mutex::new(None);
+
+pub fn can_undo_delete() -> bool {
+    LAST_DELETED.lock().unwrap_or_else(|p| p.into_inner()).is_some()
+}
+
+fn restore_deleted(root: &Path, original: &Path, trash: &Path) -> Result<(), String> {
+    let parent = original.parent().ok_or("Missing note folder")?;
+    if dunce::canonicalize(parent).map_err(|e| e.to_string())? != dunce::canonicalize(root).map_err(|e| e.to_string())?
+        || !trash.symlink_metadata().map_err(|e| e.to_string())?.is_file() {
+        return Err("保存先が変わったため復元できません".into());
+    }
+    if original.try_exists().map_err(|e| e.to_string())? {
+        return Err("同名の付箋があるため上書きせずに中止しました".into());
+    }
+    // On Windows rename fails if the destination appeared in the meantime.
+    fs::rename(trash, original).map_err(|e| e.to_string())
+}
+
+pub fn undo_delete(root: &Path) -> Result<PathBuf, String> {
+    let _notes = NOTE_WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut last = LAST_DELETED.lock().unwrap_or_else(|p| p.into_inner());
+    let (original, trash) = last.as_ref().ok_or("復元できる付箋がありません")?;
+    restore_deleted(root, original, trash)?;
+    let path = original.clone();
+    *last = None;
+    Ok(path)
+}
+
+#[test]
+fn undo_delete_never_overwrites_or_switches_vault() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("note.md");
+    let trash = dir.path().join("deleted.md");
+    fs::write(&trash, "old").unwrap();
+    fs::write(&original, "new").unwrap();
+    assert!(restore_deleted(dir.path(), &original, &trash).is_err());
+    assert_eq!(fs::read_to_string(&original).unwrap(), "new");
+    fs::remove_file(&original).unwrap();
+    assert!(restore_deleted(tempfile::tempdir().unwrap().path(), &original, &trash).is_err());
+    restore_deleted(dir.path(), &original, &trash).unwrap();
+    assert_eq!(fs::read_to_string(original).unwrap(), "old");
+    assert!(!trash.exists());
+}
+
 pub fn move_to_trash_recorded(source: &Path, destination: &Path, origin: &str, content: Option<&str>) -> Result<Option<String>, String> {
     let _notes = NOTE_WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
     if let Some(expected) = content {
@@ -353,6 +399,8 @@ pub fn move_to_trash_recorded(source: &Path, destination: &Path, origin: &str, c
         // Keep original assets as well: image ownership is not proven by this journal.
         Ok(())
     })?;
+    *LAST_DELETED.lock().unwrap_or_else(|p| p.into_inner()) =
+        (origin == "note_window").then(|| (source.to_owned(), destination.to_owned()));
     if let Some(warning) = &receipt.warning { crate::logger::log_warn(warning); }
     Ok(receipt.warning)
 }

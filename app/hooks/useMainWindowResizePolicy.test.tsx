@@ -63,6 +63,17 @@ describe('メイン窓のリサイズ', () => {
     expect(windowMocks.show.mock.invocationCallOrder[0]).toBeLessThan(windowMocks.setSize.mock.invocationCallOrder[0]);
   });
 
+  it('検索を表示してから680×500に広げ、閉じると通常サイズに戻す', async () => {
+    const { rerender } = renderHook(({ open }) => useMainWindowResizePolicy({
+      ...options, isSearchOpen: open, showIphoneReturnDialog: false,
+    }), { initialProps: { open: true } });
+    await waitFor(() => expect(windowMocks.setFocus).toHaveBeenCalled());
+    expect(windowMocks.show.mock.invocationCallOrder[0]).toBeLessThan(windowMocks.setSize.mock.invocationCallOrder[0]);
+    expect(windowMocks.setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 680, height: 500 }));
+    rerender({ open: false });
+    await waitFor(() => expect(windowMocks.setSize).toHaveBeenLastCalledWith(expect.objectContaining({ width: 240, height: 300 })));
+  });
+
   it('通常画面では従来の小さいサイズへ戻す', async () => {
     renderHook(() => useMainWindowResizePolicy({ ...options, showIphoneReturnDialog: false }));
     await waitFor(() => expect(windowMocks.setSize).toHaveBeenCalledWith(expect.objectContaining({ width: 240, height: 300 })));

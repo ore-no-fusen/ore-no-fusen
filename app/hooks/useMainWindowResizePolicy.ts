@@ -5,7 +5,7 @@
  * - 設定画面・セットアップ画面の開閉に応じてウィンドウサイズを自動切替
  *   - 設定/セットアップ表示中: 画面に合わせて適応（横は内容が切れないように、縦はスクロール前提でほどよく）
  *   - 通常のダッシュボード: 240x300（中央）
- *   - 検索オーバーレイ表示中: リサイズしない（SearchOverlayのサイズを保護）
+ *   - 検索表示中: 表示後に680×500へ拡大
  *   - アップデートダイアログ表示中: リサイズしない（useUpdateCheckが420x280に設定済み）
  *
  * 元コード: page.tsx 178〜200行目 と 269〜294行目 の重複を統合
@@ -83,8 +83,18 @@ export function useMainWindowResizePolicy({
                     return;
                 }
 
-                // 検索オーバーレイ表示中はリサイズしない（setSize(600,450)を上書きしないよう）
-                if (isSearchOpen) return;
+                if (isSearchOpen) {
+                    // A hidden or minimized main window can retain the dashboard bounds on restore.
+                    await win.unminimize();
+                    if (cancelled) return;
+                    await win.show();
+                    if (cancelled) return;
+                    await win.setSize(new LogicalSize(680, 500));
+                    if (cancelled) return;
+                    await win.center();
+                    if (!cancelled) await win.setFocus();
+                    return;
+                }
 
                 // アップデートダイアログ表示中はリサイズしない（useUpdateCheckが制御済み）
                 if (showUpdateDialog) return;

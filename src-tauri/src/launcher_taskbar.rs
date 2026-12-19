@@ -7,8 +7,9 @@ pub(crate) fn install<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         let shortcut = settings
             .shortcut_quick_launcher
             .unwrap_or_else(|| "ctrl+p".into());
+        let label = task_label(is_en, &shortcut, &app.package_info().version.to_string());
         std::thread::spawn(move || {
-            if let Err(e) = install_windows(is_en, &shortcut) {
+            if let Err(e) = install_windows(&label) {
                 crate::logger::log_warn(&format!("[Launcher] Jump List unavailable: {e}"));
             } else {
                 crate::logger::log_info("[Launcher] Jump List installed");
@@ -18,8 +19,20 @@ pub(crate) fn install<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     #[cfg(not(windows))]
     let _ = app;
 }
+
+#[cfg(any(windows, test))]
+fn task_label(is_en: bool, shortcut: &str, version: &str) -> String {
+    let action = if is_en {
+        "Open Quick Launcher"
+    } else {
+        "クイックランチャーを開く"
+    };
+    let keys = crate::tray::format_shortcut_for_menu(shortcut);
+    format!("{action} ({keys})  v{version}")
+}
+
 #[cfg(windows)]
-fn install_windows(is_en: bool, shortcut: &str) -> windows::core::Result<()> {
+fn install_windows(label: &str) -> windows::core::Result<()> {
     use windows::core::{ComInterface, GUID, PCWSTR, PWSTR};
     use windows::Win32::System::Com::{
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
@@ -59,16 +72,7 @@ fn install_windows(is_en: bool, shortcut: &str) -> windows::core::Result<()> {
                 link.SetPath(PCWSTR(exe.as_ptr()))?;
                 link.SetArguments(PCWSTR(args.as_ptr()))?;
                 link.SetIconLocation(PCWSTR(exe.as_ptr()), 0)?;
-                let label = format!(
-                    "{} ({})",
-                    if is_en {
-                        "Open Quick Launcher"
-                    } else {
-                        "クイックランチャーを開く"
-                    },
-                    crate::tray::format_shortcut_for_menu(shortcut)
-                );
-                let mut title = wide(&label);
+                let mut title = wide(label);
                 let props: IPropertyStore = link.cast()?;
                 // System.Title (PKEY_Title), required for Jump List task links.
                 let title_key = PROPERTYKEY {
@@ -95,5 +99,22 @@ fn install_windows(is_en: bool, shortcut: &str) -> windows::core::Result<()> {
         })();
         CoUninitialize();
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::task_label;
+
+    #[test]
+    fn taskbar_shows_version_and_configured_shortcut() {
+        assert_eq!(
+            task_label(false, "ctrl+p", "6.3.1"),
+            "クイックランチャーを開く (Ctrl+P)  v6.3.1"
+        );
+        assert_eq!(
+            task_label(true, "shift+ctrl+k", "7.0.0-beta.2"),
+            "Open Quick Launcher (Ctrl+Shift+K)  v7.0.0-beta.2"
+        );
     }
 }

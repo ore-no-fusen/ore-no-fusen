@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "docs-v2/000_FEATURE_TREE.md",
-  "sourceSha256": "b1a17fec0324bef076cee9d9d5f4b94d11fb90bc3635536063489d553769f33a",
+  "sourceSha256": "96c2f520373df593d0151835c4b7b5da78740ca852e0224180ad78c72b4af215",
   "families": [
     [
       "U",
@@ -121,8 +121,12 @@
       "name": "一覧・検索・タグ操作",
       "choices": [
         {
-          "when": "検索",
+          "when": "検索・変換確定・候補移動・検索語変更",
           "file": "app/components/SearchOverlay.test.tsx"
+        },
+        {
+          "when": "検索欄・ボタンの幅とクリック操作",
+          "file": "e2e/search-width.spec.ts"
         },
         {
           "when": "タグ絞り込み",
@@ -133,8 +137,12 @@
           "file": "app/components/LauncherTagActions.test.tsx"
         },
         {
-          "when": "ランチャー一覧",
+          "when": "ランチャー一覧・最近5件の重複除去と消去",
           "file": "app/components/QuickLauncher.test.ts"
+        },
+        {
+          "when": "最近使った付箋の表示対象と順序",
+          "file": "src-tauri/src/favorite_storage.rs"
         },
         {
           "when": "タグ名変更・統合・保管フォルダーとの整合",
@@ -222,6 +230,10 @@
         {
           "when": "削除履歴（関連関数）",
           "file": "src-tauri/src/trash_history.rs"
+        },
+        {
+          "when": "直前の削除の復元・同名衝突・保存先変更",
+          "file": "src-tauri/src/storage.rs"
         },
         {
           "when": "90日整理（関連関数）",
@@ -559,6 +571,14 @@
           "file": "src-tauri/src/tray.rs"
         },
         {
+          "when": "タスクバーの版番号と設定キー",
+          "file": "src-tauri/src/launcher_taskbar.rs"
+        },
+        {
+          "when": "タスクバーからの起動引数",
+          "file": "src-tauri/src/launcher.rs"
+        },
+        {
           "when": "ショートカット作成の関連関数",
           "file": "src-tauri/src/desktop_shortcut.rs"
         }
@@ -584,7 +604,7 @@
           "file": "app/utils/newNotePosition.test.ts"
         },
         {
-          "when": "サイズ制御",
+          "when": "サイズ制御・検索窓の拡大と復帰",
           "file": "app/hooks/useMainWindowResizePolicy.test.tsx"
         },
         {
@@ -1135,11 +1155,31 @@
       "parent": "WebからPCにファイルを送る",
       "feature": "同じ母艦に一意に送信・受信",
       "rule": "C1"
+    },
+    {
+      "parent": "全文検索",
+      "feature": "検索窓の拡大と復帰",
+      "rule": "O3"
+    },
+    {
+      "parent": "クイックランチャー",
+      "feature": "最近使った付箋",
+      "rule": "U3"
+    },
+    {
+      "parent": "クイックランチャー",
+      "feature": "タスクバーの版番号",
+      "rule": "O2"
+    },
+    {
+      "parent": "削除とごみ箱",
+      "feature": "直前の削除を元に戻す",
+      "rule": "D2"
     }
   ],
   "sourceReview": {
-    "date": "2026-12-05",
-    "reason": "303の実装と未配信状態を確認し、C1に送信・受信の対象テストを追加。",
+    "date": "2026-12-19",
+    "reason": "全文検索・最近使った付箋・直前の復元・タスクバー版表示をU3/D2/O2/O3と004に対応付け。",
     "featureNamesUnchanged": true
   }
 }

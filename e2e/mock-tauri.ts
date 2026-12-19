@@ -159,7 +159,7 @@ updated: 2026-01-31
                     // キーワードが含まれているか適当に判定して返す
                     if (args.query && 'テスト'.includes(args.query)) {
                         return [
-                            { path: 'C:/test/note.md', content: 'これはテスト本文です', modified: Date.now() }
+                            { path: 'C:/test/note.md', line: 1, preview: 'これはテスト本文です' }
                         ];
                     }
                     return [];

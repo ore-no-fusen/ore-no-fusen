@@ -1,5 +1,6 @@
 'use client';
 
+import { recentPaths, rememberNote, clearRecent } from './recentNotes';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SharedWebQr from './SharedWebQr';
 import LauncherTagActions, { type LauncherTagMenu } from './LauncherTagActions';
@@ -160,6 +161,7 @@ export default function QuickLauncher() {
     const [activeTab, setActiveTab] = useState<LauncherTab>('recipe');
     const [query, setQuery] = useState('');
     const [storedPaths, setStoredPaths] = useState<string[]>([]);
+    const [recent, setRecent] = useState<QuickOpenItem[]>([]);
     const [storedItems, setStoredItems] = useState<QuickOpenItem[]>([]);
     const [allTags, setAllTags] = useState<string[]>([]);
     const [showStored, setShowStored] = useState(false);
@@ -213,8 +215,9 @@ export default function QuickLauncher() {
         setIsLoading(true);
         setError(null);
         try {
-            const [nextItems, storage] = await Promise.all([quickOpenNotes(tabToReservedTag(tab), search), storageSnapshot()]);
+            const [nextItems, storage] = await Promise.all([quickOpenNotes(tabToReservedTag(tab), search), storageSnapshot(recentPaths())]);
             if (!isLatestLauncherRequest(requestId, requestGenerationRef.current)) return;
+            setRecent(storage.recent ?? []);
             setStoredPaths(storage.paths);
             setStoredItems(storage.items);
             setAllTags(storage.tags);
@@ -342,6 +345,7 @@ export default function QuickLauncher() {
     const openItem = useCallback(async (item: QuickOpenItem) => {
         if (operationRef.current) return;
         await openQuickNote(item.path);
+        if (!item.tags.some(t => ['qa', 'recipe', 'term'].includes(t))) rememberNote(item.path);
     }, []);
 
     const activeTagFilter = tagFilters[activeTab] ?? ALL_TAGS_FILTER;
@@ -594,6 +598,18 @@ export default function QuickLauncher() {
                 )}
 
                 <div className="min-h-0 flex-1 overflow-y-auto rounded border border-zinc-800 bg-zinc-900/70">
+                    {activeTab === 'shortcut' && !showStored && !query.trim() && activeTagFilter === ALL_TAGS_FILTER && recent.length > 0 && (
+                        <details className="border-b border-zinc-700 p-2 text-xs text-zinc-300" onKeyDown={e => e.stopPropagation()}>
+                            <summary className="cursor-pointer text-sky-200">{isEnglish ? 'Recent notes' : '最近使った付箋'}</summary>
+                            {recent.map(item => <button type="button" key={item.path} disabled={busy}
+                                className="block w-full truncate rounded p-2 text-left hover:bg-zinc-700"
+                                onClick={() => openItem(item).catch(err => setError(String(err)))}>
+                                {item.title || item.path.split(/[\\/]/).pop()}
+                            </button>)}
+                            <button type="button" className="p-1 text-zinc-400 hover:text-white"
+                                onClick={() => { clearRecent(); setRecent([]); }}>{isEnglish ? 'Clear history' : '履歴を消去'}</button>
+                        </details>
+                    )}
                     {visibleItems.length === 0 && !isLoading ? (
                         <div className="flex h-full items-center justify-center px-5 text-center text-sm leading-6 text-zinc-500">
                             {showStored && activeTab === 'shortcut' && storageSource.length === 0 ? <span>{t('launcher.noHiddenNotes')} <button type="button" className="text-sky-300 underline" onClick={() => setShowStored(false)}>{t('launcher.showRegistered')}</button></span> : items.length === 0 ? emptyMessageForTab(activeTab, language) : (isEnglish ? 'No items match this tag.' : 'このタグに該当する項目はありません。')}

@@ -637,11 +637,11 @@ v2.23 | 2026-12-04 | USDM (Universal Specification Describing Manner)
         メモが増えるにつれて、視覚的な探索だけでは目的の情報に到達するのが困難になるため。
       </td>
       <td style="border-bottom: 1px dotted #cbd5e1; text-align:center;">SPEC-OR-01-01</td>
-      <td style="border-bottom: 1px dotted #cbd5e1;"><code>Ctrl+F</code> またはトレイメニューから検索画面を開く。</td>
+      <td style="border-bottom: 1px dotted #cbd5e1;"><code>Ctrl+F</code> またはトレイメニューから検索画面を開く。初期サイズは680×500（論理ピクセル）とする。</td>
     </tr>
     <tr>
       <td style="border-bottom: 1px dotted #cbd5e1; text-align:center;">SPEC-OR-01-02</td>
-      <td style="border-bottom: 1px dotted #cbd5e1;">入力されたキーワードで全 <code>.md</code> ファイルを Grep 検索し、結果をオーバーレイのリスト UI で表示する。</td>
+      <td style="border-bottom: 1px dotted #cbd5e1;">入力されたキーワードで全 <code>.md</code> ファイルを Grep 検索し、結果をオーバーレイのリスト UI で表示する。日本語変換中の確定では検索せず、検索後の Enter で次、Shift+Enter で前の候補へ移る。</td>
     </tr>
     <tr>
       <td style="border-bottom: 1px dotted #cbd5e1; text-align:center;">SPEC-OR-01-03</td>
@@ -649,10 +649,16 @@ v2.23 | 2026-12-04 | USDM (Universal Specification Describing Manner)
     </tr>
     <tr>
       <td style=" text-align:center;">SPEC-OR-01-04</td>
-      <td style="">検索ウィンドウは「×」ボタン押下時に破棄・非表示にし、システムリソースを節約する。</td>
+      <td style="">Esc または「×」で検索画面を閉じる。</td>
     </tr>
   </tbody>
 </table>
+
+#### 最近使った付箋への再アクセス（REQ_OR_01）
+
+通常の付箋をクリック・入力したときやランチャーから開いたときに、端末内の履歴を更新する。ランチャータブの「すべて」で検索欄を空にし、「最近使った付箋」を展開すると新しい順に最大5件を表示する。同じパスは先頭に移し、6件目で最古のパスを外す。削除済み・非表示・結晶は一覧から除く。履歴の消去は付箋や棚の並びに影響しない。
+
+Windowsのタスクバーでアイコンを右クリックすると、ジャンプリストの「クイックランチャーを開く」に設定中のショートカットと起動時のアプリ版番号を表示する。クリック時は従来どおりランチャーを開く。
 
 ### 5.2 タグによるコンテキスト切り替え
 <p class="table-caption">表 5.2-1　タグによるコンテキスト切り替え</p>
@@ -721,7 +727,7 @@ v2.23 | 2026-12-04 | USDM (Universal Specification Describing Manner)
     </tr>
     <tr>
       <td style=" text-align:center;">SPEC-OR-03-02</td>
-      <td style=""><strong>削除</strong>: ノートを <code>Trash/</code> フォルダへ移動する。論理削除ではなく物理移動とする。</td>
+      <td style=""><strong>削除</strong>: ノートを <code>Trash/</code> フォルダへ移動する。論理削除ではなく物理移動とする。付箋の削除時に確認は挟まない。同じ起動中に付箋の窓からごみ箱に移した直前の1件は、通知領域のアイコンを右クリックし「直前の削除を元に戻す」で元の保存先へ戻して開く。復元後や再起動後には取り消せない。保存先が変わった場合や同名ファイルがある場合は復元を中止し、上書きしない。</td>
     </tr>
   </tbody>
 </table>

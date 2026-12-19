@@ -34,12 +34,14 @@
 |画像・図・添付の操作|図の生成/安全性|[mermaid.test.ts](../app/utils/mermaid.test.ts)|
 |画像・図・添付の操作|PWA動画の再生画面|[pwa-video-local.spec.ts](../e2e/pwa-video-local.spec.ts)|
 |画像・図・添付の操作|PWA添付の選択（該当ケース）|[WriteStep.loss.test.tsx](../app/viewer/__tests__/WriteStep.loss.test.tsx)|
-|一覧・検索・タグ操作|検索|[SearchOverlay.test.tsx](../app/components/SearchOverlay.test.tsx)|
+|一覧・検索・タグ操作|検索・変換確定・候補移動・検索語変更|[SearchOverlay.test.tsx](../app/components/SearchOverlay.test.tsx)|
+|一覧・検索・タグ操作|検索欄・ボタンの幅とクリック操作|[search-width.spec.ts](../e2e/search-width.spec.ts)|
 |一覧・検索・タグ操作|タグ絞り込み|[LauncherTagFilter.test.tsx](../app/components/LauncherTagFilter.test.tsx)|
 |一覧・検索・タグ操作|タグ操作|[LauncherTagActions.test.tsx](../app/components/LauncherTagActions.test.tsx)|
 |一覧・検索・タグ操作|タグ統合の承認をPC側へ渡す|[tags.test.ts](../app/api/tags.test.ts)|
 |一覧・検索・タグ操作|タグ名変更・統合・保管フォルダーとの整合|[user_tags.rs](../src-tauri/src/user_tags.rs) 内の該当テスト（隔離保存先）|
-|一覧・検索・タグ操作|ランチャー一覧|[QuickLauncher.test.ts](../app/components/QuickLauncher.test.ts)|
+|一覧・検索・タグ操作|ランチャー一覧・最近5件の重複除去と消去|[QuickLauncher.test.ts](../app/components/QuickLauncher.test.ts)|
+|一覧・検索・タグ操作|最近使った付箋の表示対象と順序|[favorite_storage.rs](../src-tauri/src/favorite_storage.rs)|
 |設定・言語・画面表示|一般設定の選択|[settingsPageText.test.ts](../app/utils/settingsPageText.test.ts)|
 |設定・言語・画面表示|翻訳処理|[i18n.test.ts](../lib/i18n.test.ts)|
 |設定・言語・画面表示|PWA言語切替|[NoteListStep.language.test.tsx](../app/viewer/NoteListStep.language.test.tsx)|
@@ -79,6 +81,7 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |本文・名前・属性の保存|画面の保存呼出と成功時の利用記録|[useNoteFile.test.tsx](../app/hooks/useNoteFile.test.tsx)|
 |本文・名前・属性の保存|読み直せない付箋の本文を別の付箋に保存|[useNoteFile.test.tsx](../app/hooks/useNoteFile.test.tsx) の復旧試験、[StickyNote.test.tsx](../app/components/StickyNote.test.tsx) の「製品の保存復旧」と一般保存失敗、[lib.rs](../src-tauri/src/lib.rs) の `recovered_note_preserves_moved_original_and_writes_to_base_folder`|
 |削除・保管・復元|削除履歴（関連関数）|[trash_history.rs](../src-tauri/src/trash_history.rs) 内の該当テスト|
+|削除・保管・復元|直前の削除の復元・同名衝突・保存先変更|[storage.rs](../src-tauri/src/storage.rs)|
 |削除・保管・復元|90日整理（関連関数）|[trash_cleanup.rs](../src-tauri/src/trash_cleanup.rs) 内の該当テスト|
 |削除・保管・復元|保管から戻す|[archiveRestore.test.ts](../app/utils/archiveRestore.test.ts)|
 |削除・保管・復元|タグ削除に伴うArchive移動・同名保護|[user_tags.rs](../src-tauri/src/user_tags.rs) 内の該当テストと [storage.rs](../src-tauri/src/storage.rs) の保管復元テスト|
@@ -188,12 +191,14 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |キー・トレイ・起動入口|OSキー登録の関連関数|[hotkey_manager.rs](../src-tauri/src/hotkey_manager.rs) 内の該当テスト|
 |キー・トレイ・起動入口|二度押しの関連関数|[double_tap.rs](../src-tauri/src/double_tap.rs) 内の該当テスト|
 |キー・トレイ・起動入口|トレイ表示の関連関数|[tray.rs](../src-tauri/src/tray.rs) 内の該当テスト|
+|キー・トレイ・起動入口|タスクバーの版番号と設定キー|[launcher_taskbar.rs](../src-tauri/src/launcher_taskbar.rs)|
+|キー・トレイ・起動入口|タスクバーからの起動引数|[launcher.rs](../src-tauri/src/launcher.rs)|
 |キー・トレイ・起動入口|ショートカット作成の関連関数|[desktop_shortcut.rs](../src-tauri/src/desktop_shortcut.rs) 内の該当テスト|
 |位置・サイズ・窓属性|読込色の表示・再読込|[useNoteStyles.test.ts](../app/hooks/useNoteStyles.test.ts)|
 |位置・サイズ・窓属性|ファイルから色を読む（`logic::tests::extract_meta_`）|[logic.rs](../src-tauri/src/logic.rs) 内の該当テスト|
 |位置・サイズ・窓属性|色/文字サイズ/最前面の値|[noteAppearance.test.ts](../app/utils/noteAppearance.test.ts)|
 |位置・サイズ・窓属性|新規位置|[newNotePosition.test.ts](../app/utils/newNotePosition.test.ts)|
-|位置・サイズ・窓属性|サイズ制御|[useMainWindowResizePolicy.test.tsx](../app/hooks/useMainWindowResizePolicy.test.tsx)|
+|位置・サイズ・窓属性|サイズ制御・検索窓の拡大と復帰|[useMainWindowResizePolicy.test.tsx](../app/hooks/useMainWindowResizePolicy.test.tsx)|
 |位置・サイズ・窓属性|終了/復元の位置保持|[QuickLauncher.lifecycle.test.tsx](../app/components/QuickLauncher.lifecycle.test.tsx)|
 |位置・サイズ・窓属性|タグで並べる関連関数|[arrange.rs](../src-tauri/src/arrange.rs) 内の該当テスト|
 |通知・アラーム・音|アラーム日時|[alarmDateTime.test.ts](../app/utils/alarmDateTime.test.ts)|
