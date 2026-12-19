@@ -50,6 +50,9 @@ describe('SearchOverlay', () => {
         expect(screen.getByRole('status').textContent).toBe('検索しています…');
         await act(async () => finish([]));
         expect(screen.getByRole('status').textContent).toBe('検索結果がありません');
+        const status = screen.getByRole('status');
+        expect(status.classList.contains('bg-gray-100')).toBe(true);
+        expect(status.classList.contains('text-gray-800')).toBe(true);
         fireEvent.change(input, { target: { value: '' } });
         expect(screen.queryByRole('status')).toBeNull();
     });

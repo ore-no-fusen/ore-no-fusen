@@ -269,7 +269,7 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
             )}
 
             {query.trim() && results.length === 0 && (
-                <div role="status" className="text-center text-gray-600 py-4">
+                <div role="status" className="text-center bg-gray-100 text-gray-800 rounded-lg py-4">
                     {status === 'idle' && (isEnglish ? 'Press Enter to search' : 'Enterで検索')}
                     {isSearching && (isEnglish ? 'Searching…' : '検索しています…')}
                     {status === 'done' && (isEnglish ? 'No results found' : '検索結果がありません')}
