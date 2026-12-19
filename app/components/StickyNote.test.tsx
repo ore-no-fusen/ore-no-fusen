@@ -866,6 +866,46 @@ describe('StickyNote Component', () => {
         vi.useRealTimers();
     });
 
+    it.each(['', '古い画面の保存を止めました', '古い画面からの保存を止めました'])('未保存本文をコピーし競合時だけ再試行を止める conflict=%s', async conflict => {
+        const copy = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+        const oldClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
+        let attempts = 0;
+        try {
+            mockInvoke.mockImplementation(async (cmd, args) => {
+                if (cmd === 'fusen_read_note') return { meta: { path: 'd:/test/note.md' }, body: 'Test Content' };
+                if (cmd === 'fusen_save_note') {
+                    if (args?.body === 'メモ本文' && ++attempts === 1) throw conflict || 'disk full';
+                    return args?.path;
+                }
+                if (cmd === 'fusen_get_all_tags') return [];
+                return null;
+            });
+            render(<StickyNote />);
+            fireEvent.doubleClick((await screen.findAllByText('Test Content'))[0]);
+            const editor = await screen.findByTestId('rich-text-editor');
+            fireEvent.change(editor, { target: { value: 'メモ本文' } });
+            fireEvent.keyDown(editor, { key: 'Escape', code: 'Escape' });
+            const button = await screen.findByRole('button', { name: '本文をコピー' });
+            fireEvent.click(button);
+            await screen.findByText(/コピーできませんでした/);
+            fireEvent.click(button);
+            await screen.findByText(/本文をコピーしました/);
+            expect(copy).toHaveBeenCalledWith('メモ本文');
+            expect(attempts).toBe(1);
+            if (conflict) {
+                expect(screen.queryByRole('button', { name: '再試行' })).toBeNull();
+            } else {
+                fireEvent.click(screen.getByRole('button', { name: '再試行' }));
+                await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+                expect(attempts).toBe(2);
+            }
+        } finally {
+            if (oldClipboard) Object.defineProperty(navigator, 'clipboard', oldClipboard);
+            else Reflect.deleteProperty(navigator, 'clipboard');
+        }
+    });
+
     it('製品の保存復旧では元の付箋が読めないときだけ未保存の本文を新しい付箋に保存できる', async () => {
         mockInvoke.mockImplementation(async (cmd, args) => {
             if (cmd === 'fusen_read_note') {

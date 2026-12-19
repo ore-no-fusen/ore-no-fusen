@@ -167,7 +167,6 @@ const StickyNote = memo(function StickyNote() {
     const [tagToDelete, setTagToDelete] = useState<string | null>(null);
 
     // 保存失敗トースト
-    const [showSaveError, setShowSaveError] = useState(false);
     const [dismissedRecoveryBody, setDismissedRecoveryBody] = useState<string | null>(null);
     const [savingAsNew, setSavingAsNew] = useState(false);
     const [recoveryFailed, setRecoveryFailed] = useState(false);
@@ -233,6 +232,10 @@ const StickyNote = memo(function StickyNote() {
         setContent,
         setRawFrontmatter,
         hydrateLoadedContent,
+        saveIssue,
+        dismissSaveIssue,
+        retrySave,
+        savePending,
         recoveryBody,
         saveAsNewNote,
         pathRef: noteFilePathRef
@@ -260,7 +263,6 @@ const StickyNote = memo(function StickyNote() {
                 }),
             ).catch((error) => console.warn('[付箋表示] パス変更後のウィンドウ登録に失敗しました:', error));
         },
-        onSaveError: () => setShowSaveError(true),
     });
     useEffect(() => {
         const record = () => {
@@ -2797,9 +2799,17 @@ const StickyNote = memo(function StickyNote() {
 
             {/* 自動保存失敗トースト */}
             <SaveErrorToast
-                isVisible={showSaveError || (!!recoveryBody && recoveryBody !== dismissedRecoveryBody)}
+                key={recoveryBody ? 'recovery' : saveIssue?.conflict ? 'conflict' : 'save'}
+                copyBody={isEditing ? editBodyRef.current : recoveryBody ?? saveIssue?.body}
+                conflict={saveIssue?.conflict}
+                onRetry={saveIssue && !saveIssue.conflict && !recoveryBody ? async () => {
+                    if (isDeletingRef.current || isCommittingRef.current || isPoolRef.current) return false;
+                    return retrySave();
+                } : undefined}
+                retryDisabled={savePending || (isEditing && editBody !== saveIssue?.body)}
+                isVisible={!!saveIssue || (!!recoveryBody && recoveryBody !== dismissedRecoveryBody)}
                 onDismiss={() => {
-                    setShowSaveError(false);
+                    dismissSaveIssue();
                     setDismissedRecoveryBody(recoveryBody);
                 }}
                 language={language}
@@ -2810,7 +2820,7 @@ const StickyNote = memo(function StickyNote() {
                     setRecoveryFailed(false);
                     try {
                         if (await saveAsNewNote()) {
-                            setShowSaveError(false);
+                            dismissSaveIssue();
                             setToastMessage(language === 'en' ? 'Saved as a new note.' : '新しい付箋として保存しました。');
                             setTimeout(() => setToastMessage(null), 3000);
                         }

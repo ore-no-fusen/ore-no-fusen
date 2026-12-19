@@ -34,8 +34,8 @@
 |画像・図・添付の操作|図の生成/安全性|[mermaid.test.ts](../app/utils/mermaid.test.ts)|
 |画像・図・添付の操作|PWA動画の再生画面|[pwa-video-local.spec.ts](../e2e/pwa-video-local.spec.ts)|
 |画像・図・添付の操作|PWA添付の選択（該当ケース）|[WriteStep.loss.test.tsx](../app/viewer/__tests__/WriteStep.loss.test.tsx)|
-|一覧・検索・タグ操作|検索・変換確定・候補移動・検索語変更|[SearchOverlay.test.tsx](../app/components/SearchOverlay.test.tsx)|
-|一覧・検索・タグ操作|検索欄・ボタンの幅とクリック操作|[search-width.spec.ts](../e2e/search-width.spec.ts)|
+|一覧・検索・タグ操作|検索・変換確定・候補移動・検索語変更・0件と失敗の区別|[SearchOverlay.test.tsx](../app/components/SearchOverlay.test.tsx)|
+|一覧・検索・タグ操作|検索前と0件の表示・検索欄とボタンの幅・クリック操作|[search-width.spec.ts](../e2e/search-width.spec.ts)|
 |一覧・検索・タグ操作|タグ絞り込み|[LauncherTagFilter.test.tsx](../app/components/LauncherTagFilter.test.tsx)|
 |一覧・検索・タグ操作|タグ操作|[LauncherTagActions.test.tsx](../app/components/LauncherTagActions.test.tsx)|
 |一覧・検索・タグ操作|タグ統合の承認をPC側へ渡す|[tags.test.ts](../app/api/tags.test.ts)|
@@ -78,14 +78,15 @@ PCのピン・色・文字サイズ・透明度の操作→保存は `StickyNote
 |本文・名前・属性の保存|PC保存/競合/リネーム（関連関数で絞る）|[storage.rs](../src-tauri/src/storage.rs) 内の該当テスト|
 |本文・名前・属性の保存|名前/本文解析（関連関数で絞る）|[logic.rs](../src-tauri/src/logic.rs) 内の該当テスト|
 |本文・名前・属性の保存|設定値の保存|[settings-store.test.ts](../lib/settings-store.test.ts)|
-|本文・名前・属性の保存|画面の保存呼出と成功時の利用記録|[useNoteFile.test.tsx](../app/hooks/useNoteFile.test.tsx)|
+|本文・名前・属性の保存|画面の保存呼出・再試行・競合防止・成功時の利用記録|[useNoteFile.test.tsx](../app/hooks/useNoteFile.test.tsx)|
+|本文・名前・属性の保存|保存失敗時の本文コピー・再試行・競合表示|[StickyNote.test.tsx](../app/components/StickyNote.test.tsx)|
 |本文・名前・属性の保存|読み直せない付箋の本文を別の付箋に保存|[useNoteFile.test.tsx](../app/hooks/useNoteFile.test.tsx) の復旧試験、[StickyNote.test.tsx](../app/components/StickyNote.test.tsx) の「製品の保存復旧」と一般保存失敗、[lib.rs](../src-tauri/src/lib.rs) の `recovered_note_preserves_moved_original_and_writes_to_base_folder`|
 |削除・保管・復元|削除履歴（関連関数）|[trash_history.rs](../src-tauri/src/trash_history.rs) 内の該当テスト|
 |削除・保管・復元|直前の削除の復元・同名衝突・保存先変更|[storage.rs](../src-tauri/src/storage.rs)|
 |削除・保管・復元|90日整理（関連関数）|[trash_cleanup.rs](../src-tauri/src/trash_cleanup.rs) 内の該当テスト|
 |削除・保管・復元|保管から戻す|[archiveRestore.test.ts](../app/utils/archiveRestore.test.ts)|
 |削除・保管・復元|タグ削除に伴うArchive移動・同名保護|[user_tags.rs](../src-tauri/src/user_tags.rs) 内の該当テストと [storage.rs](../src-tauri/src/storage.rs) の保管復元テスト|
-|削除・保管・復元|ランチャーで隠す/戻す|[QuickLauncher.storage.test.tsx](../app/components/QuickLauncher.storage.test.tsx)|
+|削除・保管・復元|ランチャーで隠す/戻す・部分失敗時の閲覧と再試行|[QuickLauncher.storage.test.tsx](../app/components/QuickLauncher.storage.test.tsx)|
 |バックアップ・インポート|バックアップ保存の関連関数|[storage.rs](../src-tauri/src/storage.rs) 内の該当テスト|
 |バックアップ・インポート|月次処理はmonthly_backup_tests、復旧はrestore_backup_testsで絞る|[lib.rs](../src-tauri/src/lib.rs) 内の該当テスト|
 |バックアップ・インポート|インポートの関連関数|[import.rs](../src-tauri/src/import.rs) 内の該当テスト|

@@ -20,9 +20,17 @@ type SaveErrorToastProps = {
     onSaveAsNew?: () => void;
     savingAsNew?: boolean;
     recoveryFailed?: boolean;
+    copyBody?: string;
+    conflict?: boolean;
+    onRetry?: () => Promise<boolean>;
+    retryDisabled?: boolean;
 };
 
-export default function SaveErrorToast({ isVisible, onDismiss, language, onSaveAsNew, savingAsNew, recoveryFailed }: SaveErrorToastProps) {
+export default function SaveErrorToast({ isVisible, onDismiss, language, onSaveAsNew, savingAsNew, recoveryFailed, copyBody, conflict, onRetry, retryDisabled }: SaveErrorToastProps) {
+    const en = language === 'en';
+    const [retrying, setRetrying] = useState(false);
+    const [feedback, setFeedback] = useState('');
+    useEffect(() => setFeedback(''), [isVisible, copyBody]);
     const [isAnimatingIn, setIsAnimatingIn] = useState(false);
 
     useEffect(() => {
@@ -44,6 +52,8 @@ export default function SaveErrorToast({ isVisible, onDismiss, language, onSaveA
             style={{
                 position: 'fixed',
                 bottom: 0,
+                maxHeight: '100%',
+                overflowY: 'auto',
                 left: 8,
                 right: 8,
                 zIndex: 99999,
@@ -66,11 +76,11 @@ export default function SaveErrorToast({ isVisible, onDismiss, language, onSaveA
             <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 600, lineHeight: 1.4 }}>
                 <span style={{ fontSize: '16px', flexShrink: 0 }}>⚠️</span>
                 <span>
-                    {onSaveAsNew
+                    {conflict ? (en ? 'A newer version exists. Saving stopped.' : '付箋が更新されたため、上書きを止めました。') : onSaveAsNew
                         ? (language === 'en' ? 'The original note could not be read.' : '元の付箋を読み直せず、保存できませんでした。')
                         : (language === 'en' ? 'Automatic save failed.' : '自動保存に失敗しました。')}<br />
                     <span style={{ fontWeight: 400, opacity: 0.85 }}>
-                        {onSaveAsNew
+                        {conflict ? (en ? 'Copy your text before reopening the note.' : '本文をコピーしてから付箋を開き直してください。') : onSaveAsNew
                             ? (language === 'en' ? 'Save your unsaved text as a new note.' : '未保存の本文を新しい付箋に残せます。')
                             : language === 'en'
                             ? 'Check the save location connection, available storage, and write permission. Keep this window open so your edits remain available.'
@@ -78,6 +88,32 @@ export default function SaveErrorToast({ isVisible, onDismiss, language, onSaveA
                     </span>
                 </span>
             </div>
+
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+                {onRetry && (
+                    <button type="button" className="rounded bg-white/20 px-2 py-1 disabled:opacity-60"
+                        disabled={retrying || retryDisabled} onClick={async () => {
+                            setRetrying(true);
+                            setFeedback('');
+                            try {
+                                if (!await onRetry()) setFeedback(en ? 'Still unsaved.' : 'まだ保存できていません。');
+                            } finally {
+                                setRetrying(false);
+                            }
+                        }}>{retrying ? (en ? 'Saving…' : '保存中…') : (en ? 'Retry' : '再試行')}</button>
+                )}
+                {copyBody && (
+                    <button type="button" className="rounded bg-white/20 px-2 py-1" onClick={async () => {
+                        try {
+                            await navigator.clipboard.writeText(copyBody);
+                            setFeedback(en ? 'Text copied. Images are not included.' : '本文をコピーしました。画像本体は含まれません。');
+                        } catch {
+                            setFeedback(en ? 'Copy failed. Keep this window open.' : 'コピーできませんでした。画面を閉じずに残してください。');
+                        }
+                    }}>{en ? 'Copy text' : '本文をコピー'}</button>
+                )}
+            </div>
+            {feedback && <span role="status">{feedback}</span>}
 
             {onSaveAsNew && (
                 <button type="button" disabled={savingAsNew} onClick={onSaveAsNew}>

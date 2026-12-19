@@ -182,6 +182,9 @@ export default function QuickLauncher() {
     const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
     const [renameTarget, setRenameTarget] = useState<{ path: string; value: string } | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    const [storageFailed, setStorageFailed] = useState(false);
+    const [listFailed, setListFailed] = useState(false);
+    const storageLocked = activeTab === 'shortcut' && storageFailed;
     const requestGenerationRef = useRef(0);
     const debouncedQuery = useDebouncedValue(query, 120);
 
@@ -215,8 +218,24 @@ export default function QuickLauncher() {
         setIsLoading(true);
         setError(null);
         try {
-            const [nextItems, storage] = await Promise.all([quickOpenNotes(tabToReservedTag(tab), search), storageSnapshot(recentPaths())]);
+            const [list, snapshot] = await Promise.allSettled([quickOpenNotes(tabToReservedTag(tab), search), storageSnapshot(recentPaths())]);
             if (!isLatestLauncherRequest(requestId, requestGenerationRef.current)) return;
+            const nextItems = list.status === 'fulfilled' ? list.value : [];
+            setListFailed(list.status === 'rejected');
+            setItems(nextItems);
+            setSelectedIndex(current => Math.min(current, Math.max(nextItems.length - 1, 0)));
+            setStorageFailed(snapshot.status === 'rejected');
+            if (snapshot.status === 'rejected') {
+                setRecent([]);
+                setStoredPaths([]);
+                setStoredItems([]);
+                setAllTags([]);
+                setShowStored(false);
+                setTagMenu(null);
+                setContextMenu(null);
+                return;
+            }
+            const storage = snapshot.value;
             setRecent(storage.recent ?? []);
             setStoredPaths(storage.paths);
             setStoredItems(storage.items);
@@ -226,9 +245,6 @@ export default function QuickLauncher() {
                 setTagFilters(current => ({ ...current, shortcut: ALL_TAGS_FILTER }));
                 void setLauncherTagFilter('shortcut', ALL_TAGS_FILTER).catch(() => {});
             }
-            if (!isLatestLauncherRequest(requestId, requestGenerationRef.current)) return;
-            setItems(nextItems);
-            setSelectedIndex((current) => Math.min(current, Math.max(nextItems.length - 1, 0)));
         } catch (e) {
             if (!isLatestLauncherRequest(requestId, requestGenerationRef.current)) return;
             console.error('[QuickLauncher] Failed to load items:', e);
@@ -343,16 +359,16 @@ export default function QuickLauncher() {
     }, []);
 
     const openItem = useCallback(async (item: QuickOpenItem) => {
-        if (operationRef.current) return;
+        if (operationRef.current || storageLocked) return;
         await openQuickNote(item.path);
         if (!item.tags.some(t => ['qa', 'recipe', 'term'].includes(t))) rememberNote(item.path);
-    }, []);
+    }, [storageLocked]);
 
-    const activeTagFilter = tagFilters[activeTab] ?? ALL_TAGS_FILTER;
+    const activeTagFilter = storageLocked ? ALL_TAGS_FILTER : tagFilters[activeTab] ?? ALL_TAGS_FILTER;
     const storageSource = activeTab === 'shortcut' && showStored ? storedItems.filter(i => !query.trim() || (i.title+' '+i.tags.join(' ')).toLowerCase().includes(query.trim().toLowerCase())) : items;
     const tagOptions = useMemo(() => activeTab === 'shortcut' ? allTags : launcherTagOptions(storageSource), [activeTab, allTags, storageSource]);
     const changeStorage = async (item: QuickOpenItem) => {
-        if (operationRef.current) return;
+        if (operationRef.current || storageLocked) return;
         operationRef.current = true; setBusy(true); setError(null);
         try {
             const takingOut = storedPaths.includes(item.path);
@@ -519,7 +535,7 @@ export default function QuickLauncher() {
             >
                 <span data-tauri-drag-region className="font-medium tracking-normal">Quick Launcher</span>
                 <div className="flex items-center gap-1">
-                <LauncherAppActions english={isEnglish} disabled={busy} onBusy={value => { operationRef.current = value; setBusy(value); }} onError={setError} />
+                <LauncherAppActions english={isEnglish} disabled={busy || storageFailed} onBusy={value => { operationRef.current = value; setBusy(value); }} onError={setError} />
                 <button type="button" disabled={pinBusy} aria-label={isEnglish ? 'Always on Top' : '最前面'} title={isEnglish ? 'Always on Top' : '最前面'} aria-pressed={alwaysOnTop} onClick={() => void toggleAlwaysOnTop()} className={`flex h-6 w-7 items-center justify-center rounded ${alwaysOnTop ? 'bg-red-50 text-red-600' : 'text-zinc-400 hover:bg-zinc-700'}`}><PinTackIcon active={alwaysOnTop}/></button>
                 <button type="button" aria-label={isEnglish ? 'Close Launcher' : 'ランチャーを閉じる'} title={isEnglish ? 'Close Launcher' : 'ランチャーを閉じる'} onClick={() => void closeLauncherWindow().catch(() => {})} className="flex h-6 w-7 items-center justify-center rounded text-lg text-zinc-300 hover:bg-zinc-700 hover:text-white">×</button>
                 </div>
@@ -553,7 +569,7 @@ export default function QuickLauncher() {
                         if (activeTab !== 'shortcut' || tag === UNCLASSIFIED_TAG_FILTER || busy) return;
                         event.preventDefault(); setTagMenu({ tag, x: event.clientX, y: event.clientY });
                     }}>
-                    {activeTab === 'shortcut' && <LauncherTagActions english={isEnglish} disabled={busy} menu={tagMenu}
+                    {activeTab === 'shortcut' && <LauncherTagActions english={isEnglish} disabled={busy || storageLocked} menu={tagMenu}
                         closeMenu={() => setTagMenu(null)} onBusy={value => { operationRef.current = value; setBusy(value); }} onError={setError}
                         onChanged={async (old, name) => {
                             if (old && activeTagFilter === old) {
@@ -567,7 +583,7 @@ export default function QuickLauncher() {
 
                 {activeTab === 'shortcut' && <div className="flex flex-wrap gap-2 text-xs">
                     <button type="button" onClick={() => setShowStored(false)} className={showStored ? 'text-zinc-400' : 'text-sky-300'}>{t('launcher.registeredNotes')}</button>
-                    <button type="button" onClick={() => setShowStored(true)} className={showStored ? 'text-sky-300' : 'text-zinc-400'}>{t('launcher.hiddenNotes')} ({storedItems.length})</button>
+                    <button type="button" disabled={storageLocked} onClick={() => setShowStored(true)} className={showStored ? 'text-sky-300' : 'text-zinc-400'}>{t('launcher.hiddenNotes')} ({storageLocked ? '—' : storedItems.length})</button>
                     <SharedWebQr isEnglish={isEnglish} webSyncBusy={webSyncBusy} onSync={() => void syncLauncherToWeb()} onOpen={async (url) => {
                         try {
                             if ('__TAURI_INTERNALS__' in window) {
@@ -591,6 +607,14 @@ export default function QuickLauncher() {
                     autoFocus
                 />
 
+                {(storageLocked || listFailed) && (
+                    <div role="alert" className="rounded bg-amber-950 px-2 py-1 text-xs text-amber-100">
+                        {listFailed && (isEnglish ? 'Could not load the list. ' : '一覧を読み込めませんでした。')}
+                        {storageLocked && (isEnglish ? 'Hidden status unavailable. List is read-only.' : '格納状態を確認できないため、一覧の閲覧のみ可能です。')}
+                        <button type="button" disabled={isLoading || busy} className="ml-2 underline"
+                            onClick={() => void reloadItems(activeTab, debouncedQuery)}>{isEnglish ? 'Retry' : '再試行'}</button>
+                    </div>
+                )}
                 {error && (
                     <div className="rounded border border-red-500/40 bg-red-950/50 px-2 py-1 text-xs text-red-200">
                         {error}
@@ -610,7 +634,7 @@ export default function QuickLauncher() {
                                 onClick={() => { clearRecent(); setRecent([]); }}>{isEnglish ? 'Clear history' : '履歴を消去'}</button>
                         </details>
                     )}
-                    {visibleItems.length === 0 && !isLoading ? (
+                    {visibleItems.length === 0 && !isLoading && (!listFailed || showStored) ? (
                         <div className="flex h-full items-center justify-center px-5 text-center text-sm leading-6 text-zinc-500">
                             {showStored && activeTab === 'shortcut' && storageSource.length === 0 ? <span>{t('launcher.noHiddenNotes')} <button type="button" className="text-sky-300 underline" onClick={() => setShowStored(false)}>{t('launcher.showRegistered')}</button></span> : items.length === 0 ? emptyMessageForTab(activeTab, language) : (isEnglish ? 'No items match this tag.' : 'このタグに該当する項目はありません。')}
                         </div>
@@ -620,6 +644,7 @@ export default function QuickLauncher() {
                                 <div
                                     key={item.path}
                                     role="button"
+                                    aria-disabled={storageLocked}
                                     tabIndex={-1}
                                     onClick={() => openItem(item).catch((error) => {
                                         console.error('[QuickLauncher] Failed to open item:', error);
@@ -627,6 +652,7 @@ export default function QuickLauncher() {
                                     })}
                                     onContextMenu={(e) => {
                                         e.preventDefault();
+                                        if (storageLocked) return;
                                         setSelectedIndex(index);
                                         setContextMenu({ x: e.clientX, y: e.clientY, item });
                                     }}
@@ -640,7 +666,7 @@ export default function QuickLauncher() {
                                     <span className="text-base">{activeTab === 'shortcut' && !item.tags.includes('shortcut') ? '📦' : activeTab === 'qa' ? '❓' : activeTab === 'term' ? '📖' : item.is_recipe ? '🍳' : '📌'}</span>
                                     <span className="truncate">{truncateRecipeName(item.title || (isEnglish ? 'Untitled' : '無題'), 20)}</span>
                                     <span className="flex items-center justify-end gap-0.5">
-                                        {activeTab === 'shortcut' && <button type="button" disabled={busy} aria-label={`${item.title}${isEnglish ? ': ' : 'を'}${t(storedPaths.includes(item.path) ? 'launcher.show' : 'launcher.hide')}`} onClick={(e) => { e.stopPropagation(); void changeStorage(item); }} className="mr-1 min-w-14 shrink-0 rounded border border-zinc-600 px-2 py-1 text-[11px] text-sky-200 hover:bg-zinc-700 disabled:opacity-50">{t(storedPaths.includes(item.path) ? 'launcher.show' : 'launcher.hide')}</button>}
+                                        {activeTab === 'shortcut' && !storageLocked && <button type="button" disabled={busy} aria-label={`${item.title}${isEnglish ? ': ' : 'を'}${t(storedPaths.includes(item.path) ? 'launcher.show' : 'launcher.hide')}`} onClick={(e) => { e.stopPropagation(); void changeStorage(item); }} className="mr-1 min-w-14 shrink-0 rounded border border-zinc-600 px-2 py-1 text-[11px] text-sky-200 hover:bg-zinc-700 disabled:opacity-50">{t(storedPaths.includes(item.path) ? 'launcher.show' : 'launcher.hide')}</button>}
                                         <span className="relative flex w-16 shrink-0 items-center justify-end gap-0.5">
                                         <span className="absolute right-1 text-[11px] text-zinc-500 group-hover:invisible">{item.launches}</span>
                                         {(activeTab !== 'shortcut' || item.tags.includes('shortcut')) && <><button

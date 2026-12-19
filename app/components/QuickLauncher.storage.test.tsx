@@ -17,6 +17,31 @@ import QuickLauncher from './QuickLauncher';
 const favorite={path:'D:/vault/favorite.md',title:'お気に入り本文',tags:['shortcut','仕事'], launches:0,is_recipe:false};
 const plain={path:'D:/vault/plain.md',title:'普通の本文',tags:['仕事'], launches:0,is_recipe:false};
 afterEach(cleanup);
+
+it('格納情報が読めなくても登録一覧を残し、再試行成功まで操作を止める', async () => {
+    mocks.snapshot.mockRejectedValue(new Error('offline'));
+    render(<QuickLauncher />);
+    const row = await screen.findByText('お気に入り本文');
+    fireEvent.click(row);
+    fireEvent.contextMenu(row);
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(mocks.open).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'お気に入り本文を画面から隠す' })).toBeNull();
+    mocks.snapshot.mockResolvedValue({ paths: [], items: [], tags: [] });
+    fireEvent.click(await screen.findByRole('button', { name: '再試行' }));
+    await screen.findByRole('button', { name: 'お気に入り本文を画面から隠す' });
+    fireEvent.click(screen.getByText('お気に入り本文'));
+    await waitFor(() => expect(mocks.open).toHaveBeenCalledWith(favorite.path));
+});
+
+it('登録一覧の失敗時も取得済みの履歴を表示する', async () => {
+    mocks.list.mockRejectedValue(new Error('offline'));
+    mocks.snapshot.mockResolvedValue({ paths: [], items: [], tags: [], recent: [plain] });
+    render(<QuickLauncher />);
+    await screen.findByText(/一覧を読み込めませんでした/);
+    expect(screen.getByText('普通の本文')).toBeTruthy();
+});
 beforeEach(() => { mocks.listeners.clear();
     vi.clearAllMocks(); mocks.filter.mockResolvedValue(undefined);
     mocks.list.mockResolvedValue([favorite]);

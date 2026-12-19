@@ -27,7 +27,13 @@ export type UseNoteFileOptions = {
 };
 
 
+type SaveIssue = { path: string; body: string; conflict: boolean; allowRename: boolean };
+const isSaveConflict = (error: unknown) => /古い画面(?:から)?の保存を止めました/.test(String(error));
+
 export type UseNoteFileReturn = {
+    saveIssue: SaveIssue | null;
+    dismissSaveIssue: () => void;
+    retrySave: () => Promise<boolean>;
     note: Note | null;
     content: string;
     rawFrontmatter: string;
@@ -55,6 +61,7 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
     // 既存ノートは最初からロード中扱い（pool window で一瞬空エディタが映るのを防ぐ）
     const [loading, setLoading] = useState<boolean>(!!path && !isNew);
     const [savePending, setSavePending] = useState(false);
+    const [saveIssue, setSaveIssue] = useState<SaveIssue | null>(null);
     const [failedSave, setFailedSave] = useState<{ path: string; body: string } | null>(null);
     const recoveredBodyRef = useRef<{ path: string; body: string } | null>(null);
     const recoveringRef = useRef(false);
@@ -70,6 +77,7 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
         pathRef.current = path;
         previousPathPropRef.current = path;
     }
+    const saveRevision = useRef(0);
     const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
     // isNew を ref で保持（saveNoteContent の deps を [onPathChange] に保ったまま最新値を診断に使うため）
     const isNewRef = useRef(isNew);
@@ -270,27 +278,57 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
             console.log('[DBG:saveNoteContent] END saved ok body=', JSON.stringify(body.slice(0, 50)));
             loadedPathRef.current = newPath;
             loadFailedPathRef.current = null;
+            setSaveIssue(previous => previous?.path === currentPath ? null : previous);
             setFailedSave(previous => previous?.path === currentPath ? null : previous);
             return true;
         } catch (e) {
             console.error('[useNoteFile] Failed to save note:', e);
             if (String(e).includes(ORIGINAL_NOTE_UNREADABLE) && body.trim()) {
+                setSaveIssue(null);
                 const recovered = recoveredBodyRef.current;
                 if (recovered?.path !== currentPath || recovered.body !== body) {
                     setFailedSave({ path: currentPath, body });
                 }
                 return false;
             }
+            if (allowRename && currentPath === pathRef.current) {
+                // Editing ends even on failure. Retain the text, but never schedule a stale write.
+                setSavePending(false);
+                setFailedSave(null);
+                setContent(body);
+                setSaveIssue({ path: currentPath, body, conflict: isSaveConflict(e), allowRename });
+            }
             throw e;
         }
     }, [onPathChange]);
 
     const saveNoteContent = useCallback((body: string, frontmatter: string, allowRename: boolean) => {
+        saveRevision.current++;
         const task = saveQueueRef.current.then(() => performSaveNoteContent(body, frontmatter, allowRename));
         // A failed save must not prevent the next explicit retry.
         saveQueueRef.current = task.then(() => undefined, () => undefined);
         return task;
     }, [performSaveNoteContent]);
+
+    const renderedRevision = saveRevision.current;
+    const retrySave = async () => {
+        if (!saveIssue || saveIssue.conflict || savePending) return false;
+        const task = saveQueueRef.current.then(async () => {
+            // An intervening write may have changed metadata even when the text matches.
+            if (saveRevision.current !== renderedRevision) return false;
+            if (pathRef.current !== saveIssue.path || contentRef.current !== saveIssue.body) return false;
+            try {
+                return await performSaveNoteContent(saveIssue.body, rawFrontmatter, saveIssue.allowRename);
+            } catch (e) {
+                if (isSaveConflict(e)) {
+                    setSaveIssue(previous => previous === saveIssue ? { ...previous, conflict: true } : previous);
+                }
+                return false;
+            }
+        });
+        saveQueueRef.current = task.then(() => undefined, () => undefined);
+        return task;
+    };
 
     const recoveryBody = failedSave?.path === path ? failedSave?.body ?? null : null;
     const saveAsNewNote = async () => {
@@ -342,7 +380,7 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
                 if (!cancelled) setSavePending(false);
             } catch (e) {
                 if (cancelled) return;
-                if (String(e).includes('古い画面の保存を止めました')) {
+                if (isSaveConflict(e)) {
                     try {
                         const currentPath = pathRef.current;
                         if (currentPath) {
@@ -363,6 +401,7 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
                     // obsolete save or replace it with the returned body.
                     if (!cancelled) {
                         setSavePending(false);
+                        setSaveIssue({ path, body: content, conflict: true, allowRename: false });
                         onSaveError?.();
                     }
                     return;
@@ -374,7 +413,8 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
                     timers.push(t);
                 } else {
                     console.error('[useNoteFile] Auto-save failed after all retries. Data may be lost.');
-                    // [FIX] alert() の代わりにコールバックで通知（ブロッキング排除）
+                    setSavePending(false);
+                    setSaveIssue({ path, body: content, conflict: false, allowRename: false });
                     onSaveError?.();
                 }
 
@@ -396,6 +436,9 @@ export function useNoteFile({ path, isNew, onPathChange, onSaveError }: UseNoteF
         rawFrontmatter,
         loading,
         savePending,
+        saveIssue: saveIssue?.path === path ? saveIssue : null,
+        dismissSaveIssue: () => setSaveIssue(null),
+        retrySave,
         recoveryBody,
         saveAsNewNote,
         loadNote,

@@ -509,7 +509,7 @@ v2.23 | 2026-12-04 | USDM (Universal Specification Describing Manner)
         保存忘れによるデータ消失を防ぎ、紙の付箋のような「書けば残る」体験を提供するため。
       </td>
       <td style="border-bottom: 1px dotted #cbd5e1; text-align:center;">SPEC-DT-04-01</td>
-      <td style="border-bottom: 1px dotted #cbd5e1;">テキスト変更後、自動的にファイルシステムへ書き込みを行う（アトミック処理でデータ破損を防ぐ）。</td>
+      <td style="border-bottom: 1px dotted #cbd5e1;">テキスト変更後、自動的にファイルシステムへ書き込みを行う（アトミック処理でデータ破損を防ぐ）。保存失敗時は未保存本文をコピーでき、通常の書き込み失敗は再試行できる。同期の競合時は古い本文で上書きしない。</td>
     </tr>
     <tr>
       <td style=" text-align:center;">SPEC-DT-04-02</td>

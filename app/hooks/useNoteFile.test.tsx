@@ -10,6 +10,44 @@ vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
 vi.mock('@/app/utils/localUsageFeatures',()=>({trackLocalUsage:vi.fn(),trackLocalUsageOnce:vi.fn()}));
 beforeEach(()=>{save.mockReset();read.mockReset();vi.mocked(trackLocalUsage).mockClear();vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(console,'error').mockImplementation(()=>{});});
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();});
+describe('manual retry after autosave', () => {
+  it('retains the draft through another failure and clears the warning only after success', async () => {
+    vi.useFakeTimers();
+    const path = 'C:/notes/a.md';
+    const { result } = renderHook(() => useNoteFile({ path, isNew: true }));
+    save.mockRejectedValue('disk full');
+    act(() => {
+      result.current.setContent('入力中の本文');
+      result.current.setRawFrontmatter('tags: []');
+      result.current.setSavePending(true);
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(6900); });
+    expect(save).toHaveBeenCalledTimes(3);
+    await act(async () => { expect(await result.current.retrySave()).toBe(false); });
+    expect(result.current.saveIssue?.body).toBe('入力中の本文');
+    save.mockResolvedValue(path);
+    await act(async () => { expect(await result.current.retrySave()).toBe(true); });
+    expect(save).toHaveBeenLastCalledWith(path, '入力中の本文', 'tags: []', false);
+    expect(result.current.saveIssue).toBeNull();
+  });
+
+  it('does not replay a failed write over a newer save', async () => {
+    const path = 'C:/notes/a.md';
+    const { result } = renderHook(() => useNoteFile({ path, isNew: true }));
+    save.mockRejectedValueOnce('disk full').mockResolvedValue(path);
+    await act(async () => {
+      await expect(result.current.saveNoteContent('draft', 'old', true)).rejects.toBe('disk full');
+    });
+    const retry = result.current.retrySave;
+    await act(async () => {
+      const newer = result.current.saveNoteContent('draft', 'new', false);
+      expect(await retry()).toBe(false);
+      await newer;
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('save completion for feature usage',()=>{
   it('offers recovery for an unreadable original and keeps the failed text until the new note is saved', async () => {
     vi.mocked(invoke).mockReset();

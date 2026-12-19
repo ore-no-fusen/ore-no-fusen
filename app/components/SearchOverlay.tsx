@@ -34,7 +34,8 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
     const [query, setQuery] = useState('');
     const [results, setResults] = useState<SearchHit[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
-    const [isSearching, setIsSearching] = useState(false);
+    const [status, setStatus] = useState<'idle' | 'searching' | 'done' | 'error'>('idle');
+    const isSearching = status === 'searching';
     const generation = useRef(0);
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -129,7 +130,8 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
     const handleSearch = useCallback(async () => {
         if (!query.trim()) return;
         const request = ++generation.current;
-        setIsSearching(true);
+        setStatus('searching');
+        setResults([]);
         try {
             console.log('[SearchOverlay] Invoking fusen_search_notes with query:', query.trim());
             const hits = await invoke<SearchHit[]>('fusen_search_notes', { query: query.trim() });
@@ -140,11 +142,11 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
             if (hits.length > 0) {
                 await jumpToHit(hits[0]);
             }
+            if (request === generation.current) setStatus('done');
         } catch (e) {
             if (request !== generation.current) return;
+            setStatus('error');
             console.error('Search failed:', e);
-        } finally {
-            if (request === generation.current) setIsSearching(false);
         }
     }, [query, jumpToHit]);
 
@@ -197,7 +199,7 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
                     value={query}
                     onChange={(e) => {
                         generation.current++;
-                        setIsSearching(false);
+                        setStatus('idle');
                         setResults([]);
                         setCurrentIndex(0);
                         setQuery(e.target.value);
@@ -212,7 +214,7 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
                     disabled={isSearching || !query.trim()}
                     className="shrink-0 whitespace-nowrap px-3 py-2 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-lg disabled:opacity-50 font-medium"
                 >
-                    {isSearching ? '...' : (isEnglish ? 'Search' : '検索')}
+                    {isSearching ? '...' : status === 'error' ? (isEnglish ? 'Retry' : '再試行') : (isEnglish ? 'Search' : '検索')}
                 </button>
             </div>
 
@@ -266,10 +268,12 @@ export default function SearchOverlay({ onClose, getWindowLabel, resolveOpenWind
                 </div>
             )}
 
-            {/* 検索結果なし */}
-            {results.length === 0 && query.trim() && !isSearching && (
-                <div className="text-center text-gray-400 py-4">
-                    {isEnglish ? 'No results found' : '検索結果がありません'}
+            {query.trim() && results.length === 0 && (
+                <div role="status" className="text-center text-gray-600 py-4">
+                    {status === 'idle' && (isEnglish ? 'Press Enter to search' : 'Enterで検索')}
+                    {isSearching && (isEnglish ? 'Searching…' : '検索しています…')}
+                    {status === 'done' && (isEnglish ? 'No results found' : '検索結果がありません')}
+                    {status === 'error' && (isEnglish ? 'Search failed. Please try again.' : '検索できませんでした。もう一度お試しください。')}
                 </div>
             )}
 

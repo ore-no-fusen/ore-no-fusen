@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": "docs-v2/000_FEATURE_TREE.md",
-  "sourceSha256": "96c2f520373df593d0151835c4b7b5da78740ca852e0224180ad78c72b4af215",
+  "sourceSha256": "621d014ebdf83b5c7d18ed78c6bbd3a8816915e85ad3ee08ffa9a4df6a1cb4ea",
   "families": [
     [
       "U",
@@ -121,11 +121,11 @@
       "name": "一覧・検索・タグ操作",
       "choices": [
         {
-          "when": "検索・変換確定・候補移動・検索語変更",
+          "when": "検索・変換確定・候補移動・検索語変更・0件と失敗の区別",
           "file": "app/components/SearchOverlay.test.tsx"
         },
         {
-          "when": "検索欄・ボタンの幅とクリック操作",
+          "when": "検索前と0件の表示・検索欄とボタンの幅・クリック操作",
           "file": "e2e/search-width.spec.ts"
         },
         {
@@ -211,8 +211,12 @@
           "file": "lib/settings-store.test.ts"
         },
         {
-          "when": "画面の保存呼出と成功時の利用記録",
+          "when": "画面の保存呼出・再試行・競合防止・成功時の利用記録",
           "file": "app/hooks/useNoteFile.test.tsx"
+        },
+        {
+          "when": "保存失敗時の本文コピー・再試行・競合表示",
+          "file": "app/components/StickyNote.test.tsx"
         }
       ],
       "extra": [
@@ -244,7 +248,7 @@
           "file": "app/utils/archiveRestore.test.ts"
         },
         {
-          "when": "ランチャーで隠す/戻す",
+          "when": "ランチャーで隠す/戻す・部分失敗時の閲覧と再試行",
           "file": "app/components/QuickLauncher.storage.test.tsx"
         },
         {
@@ -1179,7 +1183,7 @@
   ],
   "sourceReview": {
     "date": "2026-12-19",
-    "reason": "全文検索・最近使った付箋・直前の復元・タスクバー版表示をU3/D2/O2/O3と004に対応付け。",
+    "reason": "保存失敗・検索状態・格納情報の部分失敗を004と選択表に反映。",
     "featureNamesUnchanged": true
   }
 }

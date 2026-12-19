@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SearchOverlay from './SearchOverlay';
 
@@ -37,6 +37,45 @@ describe('SearchOverlay', () => {
         mocks.invoke.mockResolvedValue([
             { path: 'D:\\notes\\existing.md', line: 3, content: '検索語を含む本文' },
         ]);
+    });
+
+    it('正常終了したときだけ0件を表示する', async () => {
+        let finish!: (hits: never[]) => void;
+        mocks.invoke.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        render(<SearchOverlay onClose={vi.fn()} getWindowLabel={() => 'note'} />);
+        const input = screen.getByRole('textbox');
+        fireEvent.change(input, { target: { value: '東京' } });
+        expect(screen.getByRole('status').textContent).toBe('Enterで検索');
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(screen.getByRole('status').textContent).toBe('検索しています…');
+        await act(async () => finish([]));
+        expect(screen.getByRole('status').textContent).toBe('検索結果がありません');
+        fireEvent.change(input, { target: { value: '' } });
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it('失敗後は同じ検索語で再試行できる', async () => {
+        mocks.invoke.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+        render(<SearchOverlay onClose={vi.fn()} getWindowLabel={() => 'note'} />);
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: '東京' } });
+        fireEvent.click(screen.getByRole('button', { name: '検索' }));
+        fireEvent.click(await screen.findByRole('button', { name: '再試行' }));
+        await screen.findByText('検索結果がありません');
+        expect(mocks.invoke).toHaveBeenNthCalledWith(2, 'fusen_search_notes', { query: '東京' });
+    });
+
+    it('古い検索の失敗は新しい結果を上書きしない', async () => {
+        let fail!: () => void;
+        mocks.invoke.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; })).mockResolvedValueOnce([]);
+        render(<SearchOverlay language="en" onClose={vi.fn()} getWindowLabel={() => 'note'} />);
+        const input = screen.getByRole('textbox');
+        for (const value of ['a', 'b']) {
+            fireEvent.change(input, { target: { value } });
+            fireEvent.keyDown(input, { key: 'Enter' });
+        }
+        await screen.findByText('No results found');
+        await act(async () => fail());
+        expect(screen.getByRole('status').textContent).toBe('No results found');
     });
 
     it('変換中は検索せず、確定後に次・前へ移動し、変更時は再検索する', async () => {
