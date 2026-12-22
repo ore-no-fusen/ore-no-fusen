@@ -43,6 +43,31 @@ export async function readSharedReleaseInventory() {
   }
 }
 
+// 過去版は保全済みの日本語Store原稿から要約。
+const legacy = {
+  '6.4.2': ['保存失敗時の本文コピーと再試行、同期競合時の上書き防止', '検索前・0件・失敗の表示を区別。Enterで次へ、Shift＋Enterで前へ', 'ランチャーに最近使った付箋を最大5件表示。格納一覧の読み込みを再試行', '通知領域から直前の削除を1件取り消し', 'タスクバーの右クリックで版を確認'],
+  '6.4.1': ['開発者からのお便りで宛先の除外と複数条件の指定に対応'],
+};
+
+export function comparison(snapshots) {
+  const versions = [...new Set(snapshots.map(s => s.windows))].slice(0, 2);
+  return versions.map((version, index) => {
+    const rows = snapshots.filter(s => s.windows === version);
+    const first = rows.at(-1);
+    const confirmed = rows.findLast(s => s.storeDecision === false);
+    const notes = rows.find(s => typeof s.windowsNotes === 'string' && s.windowsNotes.trim())?.windowsNotes;
+    const lines = notes ? notes.split(/\r?\n/).filter(line => line.trim()) : legacy[version] ?? ['変更内容は未記録です'];
+    const dates = first.storeDecision
+      ? '公開決定 ' + first.recordedAt + ' · ' + (confirmed ? 'Store公開確認 ' + confirmed.recordedAt : 'Store公開未確認')
+      : (confirmed ? 'Store公開確認 ' : '台帳初回記録 ') + first.recordedAt;
+    return `<article class="rounded-xl border border-slate-700 p-4">
+      <h3 class="font-bold text-cyan-300">${index ? '前回' : '今回'} · Windows ${escapeText(version)}</h3>
+      <p class="my-2 text-sm text-slate-300">${escapeText(dates)}</p>
+      <ul class="list-disc pl-5 space-y-1 text-sm">${lines.map(line => '<li>' + escapeText(line.replace(/^・/, '')) + '</li>').join('')}</ul>
+    </article>`;
+  }).join('');
+}
+
 export function renderReleaseInventory(installedStoreVersion = null, { snapshots, storePending } = localInventory()) {
   const windowsVersion = installedStoreVersion?.split('.').slice(0, 3).join('.');
   const installed = windowsVersion
@@ -52,6 +77,7 @@ export function renderReleaseInventory(installedStoreVersion = null, { snapshots
   const hasDifferentVersion = windowsVersion && recordedVersion && windowsVersion !== recordedVersion;
   return `<section data-dashboard-group="releases" class="glass p-6 rounded-2xl shadow-xl space-y-5" hidden>
     <h2 class="text-lg font-bold">リリース構成台帳</h2>
+    <div class="grid gap-4 md:grid-cols-2" id="windows-comparison">${comparison(snapshots)}</div>
     <p class="text-sm text-slate-300">Windowsの公開決定と、各配信先の確認記録です。Web・PWA・APIは同じVercelデプロイに含まれます。外部APIやWorkerの設定だけを変えた日も記録します。</p>
     <div class="rounded-xl border border-slate-700 p-4 text-sm" id="installed-store-version">
       <strong>このPCのMicrosoft Store版</strong> <span class="ml-2 font-semibold">${installed}</span>

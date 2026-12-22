@@ -45,7 +45,8 @@ async function getStoreVersion() {
   const submissionId = app.lastPublishedApplicationSubmission?.id;
   if (!/^\d+$/.test(submissionId ?? '')) throw new Error('Store公開申請を確認できません');
   const submission = await (await request(storeApp + '/submissions/' + submissionId, { headers })).json();
-  return { version: readPublishedStoreVersion(submission), pending: Boolean(app.pendingApplicationSubmission?.id) };
+  const japanese = Object.entries(submission.listings ?? {}).find(([locale]) => locale.toLowerCase() === 'ja-jp')?.[1];
+  return { notes: japanese?.baseListing?.releaseNotes, version: readPublishedStoreVersion(submission), pending: Boolean(app.pendingApplicationSubmission?.id) };
 }
 
 async function getWebDeployment() {
@@ -75,7 +76,7 @@ async function getWebDeployment() {
   return { ...first, apiVersion, pwaVersion, previewDeployment };
 }
 
-export function updateInventory(inventory, storeVersion, web, date, releaseDecided = false) {
+export function updateInventory(inventory, storeVersion, web, date, releaseDecided = false, notes = '') {
   const previous = inventory.snapshots[0];
   const latest = structuredClone(previous);
   const changes = [];
@@ -85,12 +86,17 @@ export function updateInventory(inventory, storeVersion, web, date, releaseDecid
   const currentMsix = store.version.match(/MSIX (\d+\.\d+\.\d+\.\d+)$/)?.[1];
   const versionOrder = storeVersion?.localeCompare(currentMsix ?? '', 'en', { numeric: true });
   if (version && (versionOrder > 0 || (versionOrder === 0 && latest.storeDecision && !releaseDecided))) {
+    if (versionOrder > 0) delete latest.windowsNotes;
     latest.storeDecision = releaseDecided;
     latest.windows = version;
     Object.assign(store, { version: version + ' / MSIX ' + storeVersion, revision: versionOrder === 0 ? store.revision : '未確認', notes: date + (releaseDecided ? ' この版の公開を決定。Store公開は未確認。' : ' Partner Centerで公開済みx64版を確認。') });
     changes.push({ date, target: 'Windows', record: releaseDecided ? 'Store版 ' + storeVersion + ' の公開を決定。' : 'Store公開版 ' + storeVersion + ' を確認。' });
   }
 
+  if (!releaseDecided && versionOrder >= 0 && typeof notes === 'string' && notes.trim() && latest.windowsNotes !== notes.trim()) {
+    latest.windowsNotes = notes.trim();
+    changes.push({ date, target: 'Windows', record: '日本語のStore更新情報を記録。' });
+  }
   const updateWeb = (name, versionLabel, revision, notes) => {
     const component = find(name);
     Object.assign(component, { version: versionLabel, revision, notes: date + ' ' + notes });
@@ -129,7 +135,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if ([store, web].every(result => result.status === 'rejected')) process.exitCode = 1;
   else {
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', dateStyle: 'short' }).format(new Date());
-    let next = updateInventory(current, store.value?.version, web.value, date, store.value?.releaseDecided);
+    let next = updateInventory(current, store.value?.version, web.value, date, store.value?.releaseDecided, store.value?.notes);
     if (typeof store.value?.pending === 'boolean' && Boolean(current.storePending) !== store.value.pending) next = { ...next, storePending: store.value.pending };
     if (next !== current) {
       const temp = file + '.' + process.pid + '.tmp';

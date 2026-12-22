@@ -687,3 +687,7 @@ FileDrop追加確認：Excel（xls/xlsx）、Word（doc/docx）、ZIP、音声�
 .test-policy table th:first-child, .test-policy table td:first-child { width: 25% !important; min-width: 0 !important; max-width: none !important; white-space: normal !important; padding: 10px !important; text-align: left !important; }
 .test-policy td, .test-policy th { overflow-wrap: anywhere; white-space: normal; }
 </style>
+
+### リリース構成台帳の比較
+
+管理画面のリリース構成タブで直近2版を確認。公開決定後に公開確認、同版の再照会、Webのみ更新、新版決定の順で日付、重複防止、更新情報のHTML無害化と新版への混入防止を確認する。対象は scripts/member-stats.test.mjs の「リリース構成」2件。
