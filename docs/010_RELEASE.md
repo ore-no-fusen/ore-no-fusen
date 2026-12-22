@@ -83,7 +83,7 @@ flowchart LR
 
 ### 共有台帳の初回設定
 
-STEP 3-9で `gh workflow run release-inventory.yml --ref main -f store_msix_version=6.4.1.0` を実行する（版はSTEP 3-4で公開を決めた値に置き換える）。Store版を伴わない配信は版の指定を省略する。Vercelの照会には対象チームの `VERCEL_TOKEN` をGitHub Actions Secretsに設定する。台帳は `release-inventory` ブランチへ保存する。実行が成功し、ダッシュボードに今回の版が反映されたことを確認する。定期実行は行わない。Store公開後は同じワークフローを版指定なしで起動し、Store照会成功と「リリース構成」上部の公開確認日・日本語更新情報を照合する。未記録なら申請の日本語欄を確認し再実行する。Vercelのみの成功をStore確認と扱わない。
+STEP 3-9で `gh workflow run release-inventory.yml --ref main -f store_msix_version=6.4.1.0` を実行する（版はSTEP 3-4で公開を決めた値に置き換える）。Store版を伴わない配信は版の指定を省略する。Vercelの照会には対象チームの `VERCEL_TOKEN` をGitHub Actions Secretsに設定する。台帳は `release-inventory` ブランチへ保存する。実行が成功し、ダッシュボードに今回の版が反映されたことを確認する。定期実行は行わない。日本語の更新情報は先頭行を「バージョン 6.4.2」の形式にし、次の行から変更内容を書く。管理API認証がない場合はMicrosoft公開カタログのx64版と日本向けStoreの更新情報を照合する。Store公開後は同じワークフローを版指定なしで起動し、Store照会成功と「リリース構成」上部の公開確認日・日本語更新情報を照合する。未記録なら申請の日本語欄を確認し再実行する。Vercelのみの成功をStore確認と扱わない。
 
 ## 5. 保存先・リンク
 

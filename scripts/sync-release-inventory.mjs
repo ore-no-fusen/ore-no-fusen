@@ -27,6 +27,32 @@ export function readPublishedStoreVersion(submission) {
   return [...versions][0];
 }
 
+const productId = '9N4MW0V2MVVG';
+
+export function publicStoreRecord(product, listing) {
+  if (product?.ProductId !== productId || listing?.ProductId !== productId ||
+      listing.IsPrivatePreview !== false || !listing.IsDownloadable || listing.Language?.toLowerCase() !== 'ja-jp') {
+    throw new Error('日本の公開Store商品を確認できません');
+  }
+  const versions = new Set(product.DisplaySkuAvailabilities.flatMap(item => item.Sku.Properties.Packages ?? [])
+    .map(pkg => /^ONFStudios\.FUSEN_(\d+\.\d+\.\d+\.\d+)_x64__bjrn10gahtsj2$/.exec(pkg.PackageFullName)?.[1]).filter(Boolean));
+  const [version] = versions;
+  const notes = listing.Notes?.[0]?.trim();
+  const heading = /^(?:バージョン\s*|[vV]?)?(\d+\.\d+\.\d+)(?:\r?\n|$)/.exec(notes);
+  if (versions.size !== 1 || !heading || heading[1] !== version.split('.').slice(0, 3).join('.') || !notes.slice(heading[0].length).trim()) {
+    throw new Error('公開x64版と日本語更新情報の版が一致しません');
+  }
+  return { version, notes };
+}
+
+async function getPublicStore() {
+  const [catalog, listing] = await Promise.all([
+    request('https://displaycatalog.mp.microsoft.com/v7.0/products/' + productId + '?market=JP&languages=ja-jp'),
+    request('https://storeedgefd.dsx.mp.microsoft.com/v9.0/products/' + productId + '?market=JP&locale=ja-JP&deviceFamily=Windows.Desktop'),
+  ]);
+  return publicStoreRecord((await catalog.json()).Product, (await listing.json()).Payload);
+}
+
 async function getStoreVersion() {
   const decided = process.env.DECIDED_STORE_MSIX_VERSION?.trim();
   if (decided) {
@@ -34,7 +60,7 @@ async function getStoreVersion() {
     return { version: decided, releaseDecided: true };
   }
   const { STORE_TENANT_ID: tenant, STORE_CLIENT_ID: client, STORE_CLIENT_SECRET: secret } = process.env;
-  if (!tenant || !client || !secret) throw new Error('Partner Center照会の認証が未設定');
+  if (!tenant || !client || !secret) return getPublicStore();
   const token = await (await request('https://login.microsoftonline.com/' + encodeURIComponent(tenant) + '/oauth2/token', {
     method: 'POST',
     body: new URLSearchParams({ grant_type: 'client_credentials', client_id: client, client_secret: secret, resource: 'https://manage.devcenter.microsoft.com' }),
@@ -89,7 +115,7 @@ export function updateInventory(inventory, storeVersion, web, date, releaseDecid
     if (versionOrder > 0) delete latest.windowsNotes;
     latest.storeDecision = releaseDecided;
     latest.windows = version;
-    Object.assign(store, { version: version + ' / MSIX ' + storeVersion, revision: versionOrder === 0 ? store.revision : '未確認', notes: date + (releaseDecided ? ' この版の公開を決定。Store公開は未確認。' : ' Partner Centerで公開済みx64版を確認。') });
+    Object.assign(store, { version: version + ' / MSIX ' + storeVersion, revision: versionOrder === 0 ? store.revision : '未確認', notes: date + (releaseDecided ? ' この版の公開を決定。Store公開は未確認。' : ' Microsoft Storeで公開済みx64版を確認。') });
     changes.push({ date, target: 'Windows', record: releaseDecided ? 'Store版 ' + storeVersion + ' の公開を決定。' : 'Store公開版 ' + storeVersion + ' を確認。' });
   }
 

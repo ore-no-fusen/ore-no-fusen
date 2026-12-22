@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { readVercelUsage } from './vercel-storage-usage.mjs';
 import { comparison } from './release-inventory.mjs';
-import { readPublishedStoreVersion, updateInventory } from './sync-release-inventory.mjs';
+import { publicStoreRecord, readPublishedStoreVersion, updateInventory } from './sync-release-inventory.mjs';
 import { readCpuScreenTotal, readGraphTransfer } from './vercel-cpu-screen.mjs';
 import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, pruneAnnouncementReads, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
@@ -1099,6 +1099,13 @@ test('リリース構成台帳は公開済みStore版だけを反映し、同じ
   const submission = { status: 'Published', applicationPackages: [
     { architecture: 'X64', fileStatus: 'Uploaded', targetDeviceFamilies: ['Windows.Desktop min version 10.0.0.0'], version: '6.4.2.0' },
   ] };
+  const ProductId = '9N4MW0V2MVVG';
+  const pkg = { PackageFullName: 'ONFStudios.FUSEN_6.4.2.0_x64__bjrn10gahtsj2' };
+  const product = { ProductId, DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [pkg] } } }] };
+  const listing = { ProductId, IsPrivatePreview: false, IsDownloadable: true, Language: 'ja-jp', Notes: ['バージョン 6.4.2\n・変更'] };
+  assert.deepEqual(publicStoreRecord(product, listing), { version: '6.4.2.0', notes: listing.Notes[0] });
+  assert.throws(() => publicStoreRecord(product, { ...listing, Notes: ['6.4.1\n旧版'] }));
+  assert.throws(() => publicStoreRecord(product, { ...listing, IsPrivatePreview: true }));
   assert.equal(readPublishedStoreVersion(submission), '6.4.2.0');
   assert.throws(() => readPublishedStoreVersion({ ...submission, status: 'Certification' }));
   assert.throws(() => readPublishedStoreVersion({ ...submission, packageDeliveryOptions: {
