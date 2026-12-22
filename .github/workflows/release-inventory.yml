@@ -3,6 +3,10 @@ name: Refresh release inventory
 on:
   workflow_dispatch:
     inputs:
+      verified_web:
+        description: 'リリースPCで照合したVercel配信記録（認証情報は含めない）'
+        type: string
+        required: false
       store_msix_version:
         description: '公開を決めたStore MSIX版（Webのみの場合は空欄）'
         type: string
@@ -43,6 +47,7 @@ jobs:
       - name: Verify published versions
         env:
           INVENTORY_DIR: ${{ steps.inventory.outputs.directory }}
+          VERIFIED_WEB: ${{ inputs.verified_web }}
           DECIDED_STORE_MSIX_VERSION: ${{ inputs.store_msix_version }}
           STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
           STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}

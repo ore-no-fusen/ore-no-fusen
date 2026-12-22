@@ -75,12 +75,20 @@ async function getStoreVersion() {
   return { notes: japanese?.baseListing?.releaseNotes, version: readPublishedStoreVersion(submission), pending: Boolean(app.pendingApplicationSubmission?.id) };
 }
 
-async function getWebDeployment() {
+export function validatedWeb(web, now = Date.now()) {
+  const valid = item => /^dpl_[A-Za-z0-9]+$/.test(item?.id) && /^[a-f0-9]{40}$/.test(item?.sha);
+  if (!valid(web) || !valid(web.previewDeployment) || !/^\d+\.\d+\.\d+$/.test(web.apiVersion)
+    || !/^\d+\.\d+\.\d+-pwa\.\d+$/.test(web.pwaVersion) || !Number.isSafeInteger(web.checkedAt)
+    || Math.abs(now - web.checkedAt) > 900000) throw new Error('Vercel照合情報が不正または15分以上経過しています');
+  return web;
+}
+
+export async function getWebDeployment() {
   const headers = { Authorization: 'Bearer ' + await readVercelToken() };
   const resolveDeployment = async host => {
     const deployment = await (await request('https://api.vercel.com/v13/deployments/' + host + '?slug=uch54s-projects', { headers })).json();
-    const sha = deployment.gitSource?.sha ?? deployment.meta?.githubCommitSha;
-    if (deployment.readyState !== 'READY' || !/^dpl_[A-Za-z0-9]+$/.test(deployment.id)
+    const sha = deployment.gitSource?.sha ?? deployment.meta?.githubCommitSha ?? deployment.meta?.gitCommitSha;
+    if (deployment.name !== 'ore-no-fusen' || deployment.readyState !== 'READY' || !/^dpl_[A-Za-z0-9]+$/.test(deployment.id)
       || !/^[a-f0-9]{40}$/.test(sha)) throw new Error('Vercel配信IDを確認できません');
     return { id: deployment.id, sha };
   };
@@ -98,8 +106,8 @@ async function getWebDeployment() {
   if (last.id !== first.id || !/^\d+\.\d+\.\d+$/.test(apiVersion) || !pwaVersion) {
     throw new Error('Vercel本番の配信と版を照合できません');
   }
-  const previewDeployment = await resolveDeployment(preview).catch(() => null);
-  return { ...first, apiVersion, pwaVersion, previewDeployment };
+  const previewDeployment = await resolveDeployment(preview);
+  return validatedWeb({ ...first, apiVersion, pwaVersion, previewDeployment, checkedAt: Date.now() });
 }
 
 export function updateInventory(inventory, storeVersion, web, date, releaseDecided = false, notes = '') {
@@ -154,11 +162,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (decided && !packageVersion.test(decided)) throw new Error('Store版は 6.4.1.0 のように4つの数値で指定してください');
   const file = process.argv[2] ?? fileURLToPath(new URL('./release-inventory.json', import.meta.url));
   const current = JSON.parse(await readFile(file, 'utf8'));
-  const [store, web] = await Promise.allSettled([getStoreVersion(), getWebDeployment()]);
+  const [store, web] = await Promise.allSettled([getStoreVersion(), process.env.VERIFIED_WEB ? Promise.resolve(validatedWeb(JSON.parse(process.env.VERIFIED_WEB))) : getWebDeployment()]);
   for (const [name, result] of [['Store', store], ['Vercel', web]]) {
     console.log(name + (result.status === 'fulfilled' ? (result.value?.releaseDecided ? ' 公開決定を受理' : ' 公開内容を確認') : ' 未確認 ' + result.reason.message));
   }
-  if ([store, web].every(result => result.status === 'rejected')) process.exitCode = 1;
+  if (web.status === 'rejected' || store.status === 'rejected') process.exitCode = 1;
   else {
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', dateStyle: 'short' }).format(new Date());
     let next = updateInventory(current, store.value?.version, web.value, date, store.value?.releaseDecided, store.value?.notes);

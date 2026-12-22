@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { readVercelUsage } from './vercel-storage-usage.mjs';
 import { comparison } from './release-inventory.mjs';
-import { publicStoreRecord, readPublishedStoreVersion, updateInventory } from './sync-release-inventory.mjs';
+import { validatedWeb, publicStoreRecord, readPublishedStoreVersion, updateInventory } from './sync-release-inventory.mjs';
 import { readCpuScreenTotal, readGraphTransfer } from './vercel-cpu-screen.mjs';
 import { estimateAudience, webUsageRows, featureUsageStats, fetchFirestoreAnnouncements, fetchFirestoreMembers, fetchFirestoreUsageHistory, generateHtml, isoWeek, parseOptions, publishAnnouncement, stopAnnouncement, pruneAnnouncementReads, serveDashboard, survivalStats, weeklyGaFeatureRows } from './member-stats.mjs';
 
@@ -1099,6 +1099,11 @@ test('リリース構成台帳は公開済みStore版だけを反映し、同じ
   const submission = { status: 'Published', applicationPackages: [
     { architecture: 'X64', fileStatus: 'Uploaded', targetDeviceFamilies: ['Windows.Desktop min version 10.0.0.0'], version: '6.4.2.0' },
   ] };
+  const deployment = { id: 'dpl_ab1', sha: 'a'.repeat(40) };
+  const webCheck = { ...deployment, previewDeployment: deployment, apiVersion: '1.2.0', pwaVersion: '6.4.0-pwa.1', checkedAt: 1000 };
+  assert.equal(validatedWeb(webCheck, 1000), webCheck);
+  assert.throws(() => validatedWeb(webCheck, 902000));
+  assert.throws(() => validatedWeb({ ...webCheck, previewDeployment: null }, 1000));
   const ProductId = '9N4MW0V2MVVG';
   const pkg = { PackageFullName: 'ONFStudios.FUSEN_6.4.2.0_x64__bjrn10gahtsj2' };
   const product = { ProductId, DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [pkg] } } }] };
