@@ -41,7 +41,6 @@ import { useFeedbackConversationUnreadCheck } from './hooks/useFeedbackConversat
 import { shouldShowAnalyticsConsentPrompt, useAnalyticsConsentPromptPostponed, useAnalyticsConsentPromptEligibility } from './hooks/useAnalyticsConsentPrompt';
 import { ANALYTICS_CONSENT_RECONFIRMATION_VERSION } from './utils/analyticsConsentPrompt';
 import { completeAnalyticsConsentChoice } from './utils/analyticsConsentCompletion';
-import { useDiscordReplyIngest } from './hooks/useDiscordReplyIngest';
 import { safeUnlisten, safeUnlistenWhenResolved } from './utils/safeUnlisten';
 import { isDuplicateWindowCreationRequest } from './utils/windowCreation';
 import { selectReadyInvisibleNote, releaseInvisibleNote } from './utils/invisibleNotePool';
@@ -352,7 +351,6 @@ function OrchestratorContent() {
     showIphoneReturnDialog: isMainWindow && (pendingIphoneReturns.length > 0 || appliedIphoneReturn !== null),
   });
   useFeedbackConversationUnreadCheck(isMainWindow);
-  useDiscordReplyIngest(isMainWindow);
 
   // ウィンドウラベル生成
   const getWindowLabel = useCallback((path: string) => {

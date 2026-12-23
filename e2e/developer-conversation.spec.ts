@@ -103,7 +103,7 @@ for (const environment of ['production', 'development'] as const) {
   });
 }
 
-test('作者の開発版から本番へ手動取り込みでき、切替時にsecretと自動設定を解除する', async ({ page }) => {
+test('作者の開発版から本番へ手動取り込みでき、切替時に保存済みsecretを解除する', async ({ page }) => {
   await mockTauriAPI(page, { language: 'en' });
   const requests: string[] = [];
   await page.route('**/discord/ingest', route => {
@@ -121,17 +121,14 @@ test('作者の開発版から本番へ手動取り込みでき、切替時にse
   await page.getByRole('button', { name: 'Run Import', exact: true }).click();
   await expect(page.getByText('Imported: 1', { exact: true })).toBeVisible();
   expect(requests).toEqual(['https://ore-no-fusen.vercel.app/api/feedback/discord/ingest']);
-  await page.getByLabel('Import Discord replies automatically every minute while this PC app is running').check();
   await page.getByLabel('Reply destination').selectOption('development');
   await expect(page.locator('#discord-ingest-secret')).toHaveValue('');
   await expect(page.getByLabel('Save the ingest secret on this PC', { exact: true })).not.toBeChecked();
-  await expect(page.getByLabel('Import Discord replies automatically every minute while this PC app is running')).not.toBeChecked();
   const stored = await page.evaluate(() => ({
     secret: localStorage.getItem('ore-no-fusen.feedback.discord_ingest_secret'),
-    enabled: localStorage.getItem('ore-no-fusen.feedback.discord_auto_ingest'),
     target: localStorage.getItem('ore-no-fusen.feedback.discord_ingest_target'),
   }));
-  expect(stored).toEqual({ secret: null, enabled: null, target: 'development' });
+  expect(stored).toEqual({ secret: null, target: 'development' });
   await page.getByRole('button', { name: 'Run Import', exact: true }).click();
   await expect(page.getByText('Enter the ingest secret.', { exact: true })).toBeVisible();
   expect(requests).toHaveLength(1);
