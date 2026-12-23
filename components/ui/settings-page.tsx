@@ -79,7 +79,7 @@ import {
 } from "@/app/utils/feedbackConversation"
 import { assertFeedbackImages } from "@/app/utils/feedbackImage"
 import { buildConversationTimeline, parseAnnouncementReply } from "@/app/utils/developerConversationTimeline"
-import { DISCORD_AUTO_INGEST_STORAGE_KEY, DISCORD_INGEST_SECRET_STORAGE_KEY, DISCORD_INGEST_TARGET_STORAGE_KEY, getDiscordIngestApiBaseUrl, getDiscordIngestTarget, type DiscordIngestTarget } from "@/app/utils/discordReplyIngest"
+import { DISCORD_INGEST_SECRET_STORAGE_KEY, DISCORD_INGEST_TARGET_STORAGE_KEY, getDiscordIngestApiBaseUrl, getDiscordIngestTarget, type DiscordIngestTarget } from "@/app/utils/discordReplyIngest"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -3203,7 +3203,6 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
     const [discordIngestSecret, setDiscordIngestSecret] = useState(() => getStoredDiscordIngestSecret())
     const [discordIngestTarget, setDiscordIngestTarget] = useState(() => getDiscordIngestTarget(typeof window === 'undefined' ? undefined : window.localStorage))
     const [shouldSaveDiscordIngestSecret, setShouldSaveDiscordIngestSecret] = useState(() => getStoredDiscordIngestSecret() !== '')
-    const [autoDiscordIngest, setAutoDiscordIngest] = useState(() => getStoredDiscordIngestSecret() !== '' && typeof window !== 'undefined' && window.localStorage.getItem(DISCORD_AUTO_INGEST_STORAGE_KEY) === 'true')
     const [discordIngestLoading, setDiscordIngestLoading] = useState(false)
     const [discordIngestResult, setDiscordIngestResult] = useState<{
         ingested: number;
@@ -3651,10 +3650,6 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
         if (shouldSaveDiscordIngestSecret) {
             window.localStorage.setItem(DISCORD_INGEST_SECRET_STORAGE_KEY, value)
         }
-        if (!value.trim()) {
-            setAutoDiscordIngest(false)
-            window.localStorage.removeItem(DISCORD_AUTO_INGEST_STORAGE_KEY)
-        }
     }
 
     const updateShouldSaveDiscordIngestSecret = (checked: boolean) => {
@@ -3663,8 +3658,6 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
             window.localStorage.setItem(DISCORD_INGEST_SECRET_STORAGE_KEY, discordIngestSecret)
         } else {
             window.localStorage.removeItem(DISCORD_INGEST_SECRET_STORAGE_KEY)
-            window.localStorage.removeItem(DISCORD_AUTO_INGEST_STORAGE_KEY)
-            setAutoDiscordIngest(false)
         }
     }
 
@@ -4341,8 +4334,8 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
                         <p className="text-sm font-bold text-slate-900">{isEnglish ? 'Deliver Discord replies to users' : 'Discordの返信をユーザーへ届ける'}</p>
                         <p className="text-xs text-slate-600 mt-1">
                             {isEnglish
-                                ? 'Save the ingest secret on this PC and enable automatic import for replies to appear soon after you send them in Discord. The button also imports immediately.'
-                                : 'このPCにingest secretを保存して自動取り込みを有効にすると、Discordで書いた返信がユーザーへ届きます。「取り込み実行」は今すぐ確認したいときに使います。'}
+                                ? 'Import Discord replies on demand for the selected destination. Production scheduled import runs separately on the server.'
+                                : '「取り込み実行」で、選んだ環境のDiscord返信を手動で取り込みます。本番の定期取り込みはサーバー側で別に行われます。'}
                         </p>
                     </div>
                     <div className="flex items-end gap-3">
@@ -4356,11 +4349,9 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
                                 disabled={discordIngestLoading}
                                 onChange={(e) => {
                                     const target = e.target.value as DiscordIngestTarget
-                                    window.localStorage.removeItem(DISCORD_AUTO_INGEST_STORAGE_KEY)
                                     window.localStorage.removeItem(DISCORD_INGEST_SECRET_STORAGE_KEY)
                                     window.localStorage.setItem(DISCORD_INGEST_TARGET_STORAGE_KEY, target)
                                     setDiscordIngestTarget(target)
-                                    setAutoDiscordIngest(false)
                                     setDiscordIngestSecret('')
                                     setShouldSaveDiscordIngestSecret(false)
                                     setDiscordIngestResult(null)
@@ -4372,7 +4363,7 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
                                 <option value="development">{isEnglish ? 'Development testing' : '開発環境のテスト返信'}</option>
                             </select>
                             <p className="mb-3 text-xs text-slate-600">
-                                {isEnglish ? 'Select the destination independently of this app version. Changing it clears the secret and disables automatic import; enter the secret for the selected destination.' : 'このアプリの版に関係なく選べます。切り替えるとsecretと自動取り込み設定を解除します。選んだ環境のsecretを入力してください。'}
+                                {isEnglish ? 'Select the destination independently of this app version. Changing it clears the saved secret; enter the secret for the selected destination.' : 'このアプリの版に関係なく選べます。切り替えると保存済みのsecretを解除します。選んだ環境のsecretを入力してください。'}
                             </p>
                             <Label htmlFor="discord-ingest-secret" className="text-xs font-bold text-slate-600">
                                 ingest secret
@@ -4393,20 +4384,6 @@ function AdvancedSection({ settings, t }: { settings: AppSettings; t: (key: any)
                                     className="h-4 w-4 rounded border-slate-300"
                                 />
                                 {isEnglish ? 'Save the ingest secret on this PC' : 'このPCにingest secretを保存する'}
-                            </label>
-                            <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
-                                <input
-                                    type="checkbox"
-                                    checked={autoDiscordIngest}
-                                    disabled={!shouldSaveDiscordIngestSecret || !discordIngestSecret.trim()}
-                                    onChange={(e) => {
-                                        setAutoDiscordIngest(e.target.checked)
-                                        if (e.target.checked) window.localStorage.setItem(DISCORD_AUTO_INGEST_STORAGE_KEY, 'true')
-                                        else window.localStorage.removeItem(DISCORD_AUTO_INGEST_STORAGE_KEY)
-                                    }}
-                                    className="h-4 w-4 rounded border-slate-300"
-                                />
-                                {isEnglish ? 'Import Discord replies automatically every minute while this PC app is running' : 'このPCのアプリが起動中はDiscord返信を約1分ごとに自動取り込みする'}
                             </label>
                         </div>
                         <Button
