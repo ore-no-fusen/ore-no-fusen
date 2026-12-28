@@ -3,7 +3,8 @@
   "crons": [],
   "git": {
     "deploymentEnabled": {
-      "develop": false
+      "develop": false,
+      "main": false
     }
   }
 }
