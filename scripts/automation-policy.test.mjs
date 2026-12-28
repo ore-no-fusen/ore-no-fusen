@@ -94,8 +94,8 @@ test('PCで確認した変更のpush・PR・統合は検査を自動再実行し
   assert.ok(workflow.jobs.gate);
 });
 
-test('GitHub保存ではmain本番とdevelop Previewを再ビルドしない', () => {
+test('GitHub保存だけでdevelop Previewを再ビルドしない', () => {
  const config=JSON.parse(fs.readFileSync('vercel.json','utf8'));
  assert.equal(config.git.deploymentEnabled.develop,false);
- assert.equal(config.git.deploymentEnabled.main,false);
+ assert.equal(Object.hasOwn(config.git.deploymentEnabled,'main'),false);
 });
