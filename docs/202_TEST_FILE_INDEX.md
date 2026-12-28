@@ -48,7 +48,6 @@
 |F023|T02-01|Vitest|[app/api/feedback/request-limits.test.ts](../app/api/feedback/request-limits.test.ts)|
 |F032|T02-01|Vitest|[app/components/AnnouncementCard.test.tsx](../app/components/AnnouncementCard.test.tsx)|
 |F033|T02-01|Vitest|[app/components/AnnouncementDeliveryStatus.test.tsx](../app/components/AnnouncementDeliveryStatus.test.tsx)|
-|F064|T02-01|Vitest|[app/hooks/useDiscordReplyIngest.test.tsx](../app/hooks/useDiscordReplyIngest.test.tsx)|
 |F065|T02-01|Vitest|[app/hooks/useFeedbackConversationUnreadCheck.test.tsx](../app/hooks/useFeedbackConversationUnreadCheck.test.tsx)|
 |F104|T02-01|Vitest|[app/utils/discordReplyIngest.test.ts](../app/utils/discordReplyIngest.test.ts)|
 |F107|T02-01|Vitest|[app/utils/feedbackConversation.test.ts](../app/utils/feedbackConversation.test.ts)|
